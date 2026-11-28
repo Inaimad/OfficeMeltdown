@@ -9,8 +9,8 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   `dist/OfficeMeltdown-windows.zip` (contains `OfficeMeltdown.exe`, single file) — they do not build locally.
   After any gameplay/content change: run the smoke test, run `tools/export_windows.sh`, and commit the
   updated `dist/OfficeMeltdown-windows.zip` together with the code, then push.
-- Run the smoke test before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn`
-  (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). It must print `RESULT: ALL PASSED`.
+- Run BOTH tests before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` and `.../people.tscn`
+  (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). Each must print `RESULT: ALL PASSED`. (smoke.tscn sets `level.spawn_people = false` so people do not block the line of fire.)
   `tests/gallery.tscn` renders close-ups of every prop and both weapons (useful for visual checks).
 - **Game rule: practically everything can be destroyed.** Any new decor/prop must be a `Destructible`
   (add a `Kind` + a parts function in `scripts/props/destructible.gd`), a `Desk`, or a `GlassPane` — not a
@@ -43,4 +43,9 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   from the weapon's current spread cone (`Weapons.crosshair_radius`), so what you see is the accuracy. Viewmodels are
   built from `Shapes` parts + `Hands.limb/forearm`; shape-alikes only, no brand names or logos (Steam trademark safety).
 - Smoke test fires with `_weapons.force_aim = true` (zero spread) so shots hit exactly; hip accuracy is tested separately.
+- People (`scripts/characters/`): a `Person` is a skeleton of pivot nodes (hips, torso, head, arms, legs); every pivot carries one
+  merged mesh and one `PersonHitbox` (StaticBody3D on layer 1) so bullets hit the animated body. Dying = `_ragdoll()`: each pivot
+  becomes a RigidBody3D (layer 2) joined by PinJoint3Ds, frozen after 4 s (they would jitter forever otherwise) and never removed.
+  Meshes use unit-size ellipsoids/cylinders scaled per person — do NOT use `Shapes.pbox` with per-person sizes (every unique
+  size generates a new mesh in GDScript and makes the level load for seconds).
 - Smoke-test tip: freed nodes can't be passed to typed (`Node`) parameters — keep helper params untyped.

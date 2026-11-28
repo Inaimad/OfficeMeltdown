@@ -47,6 +47,13 @@ static func jump() -> AudioStream:
 	return _cache["jump"]
 
 
+## Synthesised "ugh" used when a person is hit (pitch it up or down per voice).
+static func grunt() -> AudioStream:
+	if not _cache.has("grunt"):
+		_cache["grunt"] = _grunt()
+	return _cache["grunt"]
+
+
 static func _from_assets(sound_name: String) -> AudioStream:
 	for ext in ["ogg", "wav", "mp3"]:
 		var path := "res://assets/audio/%s.%s" % [sound_name, ext]
@@ -142,10 +149,11 @@ static func play_2d(parent: Node, stream: AudioStream, volume_db := 0.0) -> void
 	p.play()
 
 
-static func play_3d(parent: Node, stream: AudioStream, pos: Vector3, volume_db := 0.0) -> void:
+static func play_3d(parent: Node, stream: AudioStream, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
 	p.volume_db = volume_db
+	p.pitch_scale = pitch
 	p.position = parent.to_local(pos) if parent is Node3D else pos
 	parent.add_child(p)
 	p.finished.connect(p.queue_free)

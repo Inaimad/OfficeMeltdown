@@ -12,7 +12,12 @@ const POD_Z := [-9.0, -2.0, 5.0]
 const PILLAR_X := [-10.0, -2.0, 6.0]
 const PILLAR_Z := [-5.5, 1.5]
 
+@export var spawn_people := true  # tests turn this off to keep the line of fire clear
+
 var _rng := RandomNumberGenerator.new()
+var _seats: Array[Dictionary] = []  # every chair a worker can sit on
+var _people: Array[Person] = []
+var _kills := 0
 var _office: Node3D
 var _total := 0
 var _broken := 0
@@ -38,18 +43,26 @@ func _ready() -> void:
 	_build_copy_corner()
 	_build_meeting_room()
 	_build_decor()
+	if spawn_people:
+		_build_people()
 
 	var props := get_tree().get_nodes_in_group("destructible")
 	_total = props.size()
 	for p in props:
 		p.destroyed.connect(_on_destroyed)
 	_hud.set_progress(0, _total)
+	_hud.set_kills(0, _people.size())
 	_weapons.weapon_changed.connect(_hud.set_weapon)
 	_hud.set_weapon(_weapons.current().display_name)
 
 
 func _process(_delta: float) -> void:
 	_hud.set_crosshair(_weapons.crosshair_radius(get_viewport().get_visible_rect().size.y), _weapons.aim_amount)
+
+
+func _on_killed(_who: Node) -> void:
+	_kills += 1
+	_hud.set_kills(_kills, _people.size())
 
 
 func _on_destroyed(who: Node) -> void:
@@ -205,7 +218,10 @@ func _workstation(pos: Vector3, rot_y: float) -> void:
 		_item(ws, desk, Destructible.Kind.PHONE, Vector3(0.62, 0.74, -0.05), _rng.randf_range(-0.3, 0.3))
 	if _rng.randf() < 0.85:
 		_item(ws, desk, Destructible.Kind.COMPUTER, Vector3(-0.65, 0.74, -0.12))
-	_place(ws, Destructible.create(Destructible.Kind.CHAIR), Vector3(0, 0, 0.95), _rng.randf_range(-0.5, 0.5))
+	var chair := Destructible.create(Destructible.Kind.CHAIR)
+	var yaw := _rng.randf_range(-0.5, 0.5)
+	_place(ws, chair, Vector3(0, 0, 0.95), yaw)
+	_seats.append({"parent": ws, "chair": chair, "pos": Vector3(0, 0, 0.95), "yaw": yaw, "pose": "sit", "pod": ws.position})
 
 
 ## Creates something that stands on a desk; it falls when the desk topples.
@@ -274,8 +290,12 @@ func _build_meeting_room() -> void:
 	table.position = Vector3(16.5, 0, 9.0)
 	_office.add_child(table)
 	for x in [-1.2, 0.0, 1.2]:
-		_place(_office, Destructible.create(Destructible.Kind.CHAIR), Vector3(16.5 + x, 0, 9.0 + 1.1), _rng.randf_range(-0.3, 0.3))
-		_place(_office, Destructible.create(Destructible.Kind.CHAIR), Vector3(16.5 + x, 0, 9.0 - 1.1), PI + _rng.randf_range(-0.3, 0.3))
+		for side in [1, -1]:
+			var mc := Destructible.create(Destructible.Kind.CHAIR)
+			var myaw: float = (0.0 if side == 1 else PI) + _rng.randf_range(-0.3, 0.3)
+			var mpos := Vector3(16.5 + x, 0, 9.0 + side * 1.1)
+			_place(_office, mc, mpos, myaw)
+			_seats.append({"parent": _office, "chair": mc, "pos": mpos, "yaw": myaw, "pose": "sit_idle", "pod": Vector3(999, 0, 999)})
 	_item(_office, table, Destructible.Kind.PHONE, Vector3(16.5, 0.74, 9.0), 0.4)
 	_item(_office, table, Destructible.Kind.PHONE, Vector3(15.3, 0.74, 9.1), -0.5)
 
@@ -303,3 +323,50 @@ func _build_decor() -> void:
 	_place(_office, Destructible.create(Destructible.Kind.CLOCK), Vector3(4.0, 2.5, D / 2 - 0.04), PI)
 	for z in [-6.0, 6.0]:
 		_place(_office, Destructible.create(Destructible.Kind.POSTER), Vector3(-W / 2 + 0.03, 1.7, z), PI / 2)
+
+
+# --- people ----------------------------------------------------------------------------------
+
+func _person(parent: Node3D, kind: String, mode: Person.Mode, pose: String, pos: Vector3, yaw: float, rng: RandomNumberGenerator) -> Person:
+	var p := Person.create(Look.random(rng, kind), mode, pose)
+	p.position = pos
+	p.rotation.y = yaw
+	parent.add_child(p)
+	_people.append(p)
+	p.killed.connect(_on_killed)
+	return p
+
+
+func _build_people() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	# workers at their desks (about two thirds of the desks are occupied) and around the meeting table
+	for seat in _seats:
+		var pod: Vector3 = seat.pod
+		var cluster := absf(pod.x + 14.0) < 2.0 and (absf(pod.z - 5.0) < 1.6 or absf(pod.z + 2.0) < 1.6)  # the programmers' corner
+		var meeting: bool = seat.pose == "sit_idle"
+		if not cluster and not meeting and rng.randf() > 0.65:
+			continue
+		var kind := "programmer" if (cluster or rng.randf() < 0.1) else "business"
+		var yaw: float = seat.yaw
+		var pos: Vector3 = seat.pos + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.03)
+		var who := _person(seat.parent, kind, Person.Mode.SIT, seat.pose, pos, yaw + PI, rng)
+		var chair: Destructible = seat.chair
+		chair.destroyed.connect(func(_c): if is_instance_valid(who): who.knock_down())
+	# by the copiers, at the water cooler, at the whiteboard, chatting in an aisle
+	_person(_office, "business", Person.Mode.STAND, "copier", Vector3(14.85, 0, -12.35), PI, rng)
+	_person(_office, "programmer", Person.Mode.STAND, "copier", Vector3(17.45, 0, -12.35), PI + 0.2, rng)
+	_person(_office, "business", Person.Mode.STAND, "talk", Vector3(18.4, 0, -2.5), PI / 2, rng)
+	_person(_office, "programmer", Person.Mode.STAND, "talk", Vector3(18.45, 0, -3.6), PI / 2 + 0.5, rng)
+	_person(_office, "business", Person.Mode.STAND, "board", Vector3(19.05, 0, 9.4), PI / 2, rng)
+	_person(_office, "business", Person.Mode.STAND, "talk", Vector3(8.0, 0, 0.6), PI / 2 + 0.3, rng)
+	_person(_office, "programmer", Person.Mode.STAND, "talk", Vector3(8.9, 0, 0.9), -PI / 2 - 0.2, rng)
+	# walkers pacing the aisles (they pause when you get close)
+	var routes := [
+		[Vector3(-17, 0, -4.4), Vector3(12.4, 0, -4.4)], [Vector3(-17, 0, 0.5), Vector3(6.5, 0, 0.5)],
+		[Vector3(-8.5, 0, -12.5), Vector3(-8.5, 0, 12.0)], [Vector3(4.6, 0, -12.5), Vector3(4.6, 0, 12.0)],
+	]
+	for r in routes:
+		var w := _person(_office, "programmer" if rng.randf() < 0.25 else "business", Person.Mode.WALK, "walk", (r[0] as Vector3).lerp(r[1], rng.randf()), 0.0, rng)
+		w.path = r
+		w._path_i = 1

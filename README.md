@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.4).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.5).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -30,10 +30,17 @@ First launch imports assets (a few seconds). That's it.
 | 1 / 2 / mouse wheel | pistol / shotgun |
 | Esc | pause menu (RESUME / QUIT) |
 
-## What's in v0.4
+## What's in v0.5
 
 - ASCII-art intro → main menu (PLAY / QUIT) → Level 1 (open-space office, 48 workstations, glass meeting room, copier corner)
-- No enemies yet; walk, jump, shoot. **Weapons:** pistol (key 1), pump-action shotgun (key 2 / mouse wheel)
+- **People:** ~50 office workers (women and men, random business-casual outfits) sit at their desks typing, sit around the
+  meeting table, stand by the copiers / water cooler / whiteboard, chat in the aisles, and a few pace the corridors.
+  Plus a group of **heavy-set programmers** in hoodies and baggy trousers or T-shirts with silly slogans
+  ("IT WORKS ON MY MACHINE", "U MNIE DZIAŁA"...). They look at you when you get close.
+- **Hitboxes:** every body part is shootable. Head hurts ×3, torso ×1, legs ×0.6, arms ×0.5. Enough damage and the
+  person drops into a **ragdoll** that stays on the floor for good (KO counter in the HUD). Shoot the chair away and
+  whoever sits on it falls too.
+- No enemies that shoot back yet; walk, jump, shoot. **Weapons:** pistol (key 1), pump-action shotgun (key 2 / mouse wheel)
 - **Glock-style pistol** and **Mossberg-style shotgun**, both detailed models held in two hands (the office worker wears a watch)
 - **Accuracy:** from the hip, bullets land anywhere inside the **crosshair circle** (it widens when you run, jump or keep
   firing); hold the **right mouse button** to aim down the sights (slight zoom, steadier mouse): bullets go where you aim
@@ -64,11 +71,14 @@ scripts/
   props/destructible.gd    every breakable thing (health, damage stages, effects, debris)
   props/desk.gd            desk with breakable legs, tips over
   props/glass_pane.gd      cracks, then shatters
+  characters/              look.gd (random appearance), person_model.gd (body meshes + hitbox boxes),
+                           person.gd (animation, damage, ragdoll), hitbox.gd
   props/debris.gd          permanent fragments
   level/level_01.gd        builds the office from boxes
   ui/                      intro, main menu, HUD, pause menu, ASCII logo, UI helpers
   util/                    Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
-tests/smoke.tscn           automated gameplay smoke test (see below); gallery.tscn = model close-ups
+tests/smoke.tscn           automated gameplay smoke test (props, weapons); people.tscn = crowd, hitboxes, ragdoll
+                           gallery.tscn / people_gallery.tscn = model close-ups
 tools/export_windows.sh    builds dist/OfficeMeltdown-windows.zip
 dist/                      prebuilt Windows build
 assets/fonts/              DejaVu Sans Mono Bold (free licence, see DejaVu-LICENSE.txt)
@@ -102,7 +112,8 @@ builds as depots with SteamPipe. Nothing Steam-specific is wired in yet.
 ## Tests
 
 ```bash
-godot --rendering-driver opengl3 --path . res://tests/smoke.tscn   # needs a display (xvfb on CI)
+godot --rendering-driver opengl3 --path . res://tests/smoke.tscn    # props + weapons (needs a display; xvfb on CI)
+godot --rendering-driver opengl3 --path . res://tests/people.tscn   # crowd, hitboxes, ragdolls
 ```
 
 Walks, jumps, shoots a wall and a monitor, destroys props, opens the pause menu; exits non-zero on failure.

@@ -23,6 +23,10 @@ var _fall_speed := 0.0
 @onready var _weapons: Weapons = get_node_or_null("Head/Camera3D/Weapons")
 
 
+func _ready() -> void:
+	add_to_group("player")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * lerpf(1.0, 0.7, _weapons.aim_amount if _weapons != null else 0.0)  # steadier while aiming

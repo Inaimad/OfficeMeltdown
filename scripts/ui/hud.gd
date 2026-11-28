@@ -23,6 +23,7 @@ class Crosshair extends Control:
 		draw_rect(Rect2(-1, r, 2, tick), c)
 
 var _cross: Crosshair
+var _kills: Label
 var _counter: Label
 var _fps: Label
 var _hint: Label
@@ -43,6 +44,11 @@ func _ready() -> void:
 	_counter = Ui.label("", 22, Ui.COLOR_ACCENT)
 	root.add_child(_counter)
 	_counter.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+
+	_kills = Ui.label("", 22, Color(0.9, 0.35, 0.3))
+	root.add_child(_kills)
+	_kills.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	_kills.position.y += 30
 
 	_fps = Ui.label("", 16, Color(0.6, 0.6, 0.6))
 	root.add_child(_fps)
@@ -67,6 +73,10 @@ func _process(_delta: float) -> void:
 ## Crosshair circle radius in canvas pixels; it fades out while aiming down the sights (the real sights take over).
 func set_crosshair(radius: float, aim: float) -> void:
 	_cross.set_state(radius, 1.0 - clampf(aim * 1.4, 0.0, 1.0))
+
+
+func set_kills(n: int, total: int) -> void:
+	_kills.text = "KO'D  %d / %d" % [n, total] if total > 0 else ""
 
 
 func set_weapon(weapon_name: String) -> void:

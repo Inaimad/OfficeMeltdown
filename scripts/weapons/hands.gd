@@ -33,14 +33,14 @@ static func limb(points: Array, radius: float, mat: Material, segs := 8, end_rad
 
 
 ## Bare forearm from the wrist, then a shirt cuff and sleeve running toward the elbow.
-static func forearm(wrist: Vector3, elbow: Vector3, with_watch := false) -> Array:
+static func forearm(wrist: Vector3, elbow: Vector3, with_watch := false, sleeve_scale := 1.0, skin_len := 0.045) -> Array:
 	var dir := (elbow - wrist).normalized()
 	var skin_mat := skin()
 	var shirt := Mats.solid(SHIRT)
 	var cuff := Mats.solid(CUFF)
-	var cuff_start := wrist + dir * 0.045
+	var cuff_start := wrist + dir * skin_len
 	var parts: Array = []
-	parts.append_array(limb([wrist, cuff_start], 0.0245, skin_mat, 10))
+	parts.append_array(limb([wrist, cuff_start], 0.0245, skin_mat, 10, 0.0245 if skin_len < 0.08 else 0.034))
 	if with_watch:
 		var strap := Mats.solid(Color(0.08, 0.08, 0.09))
 		var face := Mats.solid(Color(0.75, 0.76, 0.8))
@@ -51,6 +51,6 @@ static func forearm(wrist: Vector3, elbow: Vector3, with_watch := false) -> Arra
 		var up := Vector3.UP.slide(dir).normalized() if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.BACK
 		parts.append({"mesh": Shapes.cyl(0.0125, 0.007, 12), "xf": Transform3D(Basis(Quaternion(Vector3.UP, up)), wpos + up * 0.027), "mat": face, "col": false})
 		parts.append({"mesh": Shapes.cyl(0.0105, 0.002, 12), "xf": Transform3D(Basis(Quaternion(Vector3.UP, up)), wpos + up * 0.0315), "mat": glass, "col": false})
-	parts.append_array(limb([cuff_start, cuff_start + dir * 0.022], 0.0315, cuff, 12))
-	parts.append_array(limb([cuff_start + dir * 0.02, elbow], 0.034, shirt, 12, 0.046))
+	parts.append_array(limb([cuff_start, cuff_start + dir * 0.022], 0.0315 * sleeve_scale, cuff, 12))
+	parts.append_array(limb([cuff_start + dir * 0.02, elbow], 0.034 * sleeve_scale, shirt, 12, 0.046 * sleeve_scale))
 	return parts

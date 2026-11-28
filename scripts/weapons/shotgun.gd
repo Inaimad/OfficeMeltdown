@@ -28,7 +28,7 @@ func _init() -> void:
 	air_spread_deg = 3.0
 	bloom_per_shot = 0.0
 	bloom_max = 0.0
-	rest_pos = Vector3(0.12, -0.09, -0.46)
+	rest_pos = Vector3(0.11, -0.09, -0.38)
 	ads_pos = Vector3(0.0, -SIGHT_HEIGHT, -0.42)
 	ads_fov_factor = 0.8
 
@@ -111,7 +111,7 @@ func _build_model() -> void:
 		var z := -0.39 + i * 0.0185
 		pump_parts.append_array(Hands.limb([Vector3(-0.024, -0.052, z), Vector3(-0.004, -0.058, z), Vector3(0.022, -0.046, z), Vector3(0.032, -0.022, z), Vector3(0.028, -0.004, z)], 0.0085 - i * 0.0004, skin, 8))
 	pump_parts.append_array(Hands.limb([Vector3(-0.026, -0.058, -0.29), Vector3(-0.033, -0.034, -0.31), Vector3(-0.032, -0.016, -0.35), Vector3(-0.024, -0.002, -0.385)], 0.0102, skin, 8, 0.0088))
-	pump_parts.append_array(Hands.forearm(Vector3(-0.022, -0.066, -0.285), Vector3(-0.13, -0.26, 0.02), true))
+	pump_parts.append_array(Hands.forearm(Vector3(-0.022, -0.066, -0.285), Vector3(-0.2, -0.3, -0.1), true, 1.5, 0.15))  # rolled-up sleeve: a natural-looking bare forearm  # a thick forearm that leaves the frame quickly
 	Build.model(_pump, pump_parts)
 
 	_flash = Node3D.new()

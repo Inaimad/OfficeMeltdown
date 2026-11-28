@@ -102,11 +102,32 @@ static func splash(parent: Node, pos: Vector3) -> void:
 	_start(parent, p)
 
 
+## A small red spray where a bullet hits a person (kept deliberately cartoonish).
+static func blood(parent: Node, pos: Vector3, normal: Vector3) -> void:
+	var p := _emitter(parent, pos)
+	p.explosiveness = 1.0
+	p.amount = 12
+	p.lifetime = 0.55
+	p.direction = normal
+	p.spread = 50.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 3.0
+	p.gravity = Vector3(0, -9.0, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.014
+	sm.height = 0.028
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = Mats.solid(Color(0.55, 0.04, 0.04))
+	p.mesh = sm
+	_start(parent, p)
+
+
 ## A puddle that stays on the floor.
-static func puddle(parent: Node, pos: Vector3, radius := 0.6) -> void:
+static func puddle(parent: Node, pos: Vector3, radius := 0.6, color := Color(0.45, 0.65, 0.95, 0.45)) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Shapes.cyl(radius, 0.004, 20)
-	mi.material_override = Mats.glass(Color(0.45, 0.65, 0.95, 0.45))
+	mi.material_override = Mats.glass(color)
 	mi.position = parent.to_local(Vector3(pos.x, 0.004, pos.z)) if parent is Node3D else pos
 	parent.add_child(mi)
 
