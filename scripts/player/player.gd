@@ -20,12 +20,14 @@ var _was_on_floor := true
 var _fall_speed := 0.0
 
 @onready var head: Node3D = $Head
+@onready var _weapons: Weapons = get_node_or_null("Head/Camera3D/Weapons")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		head.rotation.x = clampf(head.rotation.x - event.relative.y * mouse_sensitivity, -1.55, 1.55)
+		var sens := mouse_sensitivity * lerpf(1.0, 0.7, _weapons.aim_amount if _weapons != null else 0.0)  # steadier while aiming
+		rotate_y(-event.relative.x * sens)
+		head.rotation.x = clampf(head.rotation.x - event.relative.y * sens, -1.55, 1.55)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# click back into the window to re-capture the mouse
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

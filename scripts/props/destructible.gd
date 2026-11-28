@@ -18,7 +18,7 @@ enum Kind {
 signal destroyed(who: Node)
 
 const HEALTH := {
-	Kind.PHONE: 1, Kind.MONITOR: 2, Kind.COMPUTER: 14, Kind.CHAIR: 4, Kind.COPIER: 8,
+	Kind.PHONE: 1, Kind.MONITOR: 2, Kind.COMPUTER: 20, Kind.CHAIR: 4, Kind.COPIER: 8,
 	Kind.KEYBOARD: 2, Kind.MOUSE: 1, Kind.MUG: 1, Kind.PAPERS: 1,
 	Kind.EXTINGUISHER: 3, Kind.CLOCK: 2, Kind.BIN: 3, Kind.PLANT: 3, Kind.COOLER: 4, Kind.POSTER: 1, Kind.WHITEBOARD: 3,
 	Kind.PARTITION: 8, Kind.DIVIDER: 5, Kind.LIGHT: 2,
@@ -35,6 +35,7 @@ const TINY_BITS := {Kind.KEYBOARD: 20, Kind.PHONE: 8, Kind.CLOCK: 8}  # ...but t
 static var _templates := {}
 
 var kind: Kind = Kind.PHONE
+var variant := 0  # monitors: which office app is on the screen (0-4)
 var health := 1
 
 var _max_health := 1
@@ -43,9 +44,10 @@ var _tpl: Dictionary
 var _visual: MeshInstance3D
 
 
-static func create(p_kind: Kind) -> Destructible:
+static func create(p_kind: Kind, p_variant := 0) -> Destructible:
 	var d := Destructible.new()
 	d.kind = p_kind
+	d.variant = p_variant
 	d.health = HEALTH[p_kind]
 	d._max_health = d.health
 	d.mass = MASS[p_kind]
@@ -161,7 +163,7 @@ func _shatter(hit_pos: Vector3) -> void:
 
 
 func _setup() -> void:
-	_tpl = _template(kind)
+	_tpl = _template(kind, variant)
 	_visual = MeshInstance3D.new()
 	_visual.mesh = _tpl.mesh
 	add_child(_visual)
@@ -172,12 +174,13 @@ func _setup() -> void:
 		add_child(cs)
 
 
-static func _template(k: Kind) -> Dictionary:
-	if _templates.has(k):
-		return _templates[k]
+static func _template(k: Kind, variant := 0) -> Dictionary:
+	var key := "%d:%d" % [k, variant if k == Kind.MONITOR else 0]
+	if _templates.has(key):
+		return _templates[key]
 	var parts: Array
 	match k:
-		Kind.MONITOR: parts = _monitor_parts()
+		Kind.MONITOR: parts = _monitor_parts(variant)
 		Kind.COMPUTER: parts = _computer_parts()
 		Kind.PHONE: parts = _phone_parts()
 		Kind.COPIER: parts = _copier_parts()
@@ -209,7 +212,7 @@ static func _template(k: Kind) -> Dictionary:
 	if intact.size() != wounded.size() or parts.any(func(p): return p.has("stage")):
 		tpl["mesh_damaged"] = Shapes.merge(wounded)
 		tpl["intact_only"] = parts.filter(func(p): return p.get("stage", "") == "intact")
-	_templates[k] = tpl
+	_templates[key] = tpl
 	return tpl
 
 
@@ -220,7 +223,7 @@ static func _stage(part: Dictionary, stage: String) -> Dictionary:
 
 # --- models ---------------------------------------------------------------------------------
 
-static func _monitor_parts() -> Array:
+static func _monitor_parts(variant := 0) -> Array:
 	var dark := Mats.solid(Color(0.09, 0.09, 0.10))
 	var gray := Mats.solid(Color(0.17, 0.17, 0.18))
 	var chrome := Mats.solid(Color(0.6, 0.6, 0.65))
@@ -231,7 +234,7 @@ static func _monitor_parts() -> Array:
 		Shapes.pbox(Vector3(0, 0.14, -0.035), Vector3(0.05, 0.17, 0.025), gray, 0.01, Vector3(-0.12, 0, 0)),
 		Shapes.pbox(Vector3(0, 0.39, -0.05), Vector3(0.34, 0.26, 0.07), dark, 0.025, Vector3.ZERO, false, 3),
 		Shapes.pbox(Vector3(0, 0.39, -0.005), Vector3(0.60, 0.37, 0.04), dark, 0.015, Vector3.ZERO, false, 3),
-		Shapes.pquad(Vector3(0, 0.39, 0.0152), Vector2(0.555, 0.325), Mats.screen()),
+		Shapes.pquad(Vector3(0, 0.39, 0.0152), Vector2(0.555, 0.325), Mats.screen(variant)),
 		Shapes.pcyl(Vector3(0, 0.2175, 0.0155), 0.009, 0.004, chrome, Vector3(PI / 2, 0, 0), false, 12),
 		Shapes.psph(Vector3(0.25, 0.2175, 0.0165), 0.005, led, Vector3.ONE, 8),
 	]

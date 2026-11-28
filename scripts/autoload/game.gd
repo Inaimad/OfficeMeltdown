@@ -36,6 +36,7 @@ func _register_inputs() -> void:
 	_key("weapon_2", [KEY_2, KEY_KP_2])
 	_key("pause", [KEY_ESCAPE])
 	_mouse("fire", MOUSE_BUTTON_LEFT)
+	_mouse("aim", MOUSE_BUTTON_RIGHT)
 
 
 func _key(action: StringName, keys: Array) -> void:

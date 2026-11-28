@@ -48,6 +48,10 @@ func _ready() -> void:
 	_hud.set_weapon(_weapons.current().display_name)
 
 
+func _process(_delta: float) -> void:
+	_hud.set_crosshair(_weapons.crosshair_radius(get_viewport().get_visible_rect().size.y), _weapons.aim_amount)
+
+
 func _on_destroyed(who: Node) -> void:
 	if who.has_meta("light"):  # a ceiling fixture went out
 		var l: OmniLight3D = who.get_meta("light")
@@ -190,7 +194,7 @@ func _workstation(pos: Vector3, rot_y: float) -> void:
 
 	var desk := Desk.create(1.6, 0.8, _rng.randi() % 3, true)
 	ws.add_child(desk)
-	_item(ws, desk, Destructible.Kind.MONITOR, Vector3(0.05, 0.74, -0.2))
+	_item(ws, desk, Destructible.Kind.MONITOR, Vector3(0.05, 0.74, -0.2), 0.0, _rng.randi() % 5)
 	_item(ws, desk, Destructible.Kind.KEYBOARD, Vector3(0.0, 0.74, 0.2))
 	_item(ws, desk, Destructible.Kind.MOUSE, Vector3(0.34, 0.74, 0.2), _rng.randf_range(-0.3, 0.3))
 	if _rng.randf() < 0.8:
@@ -205,8 +209,8 @@ func _workstation(pos: Vector3, rot_y: float) -> void:
 
 
 ## Creates something that stands on a desk; it falls when the desk topples.
-func _item(parent: Node3D, desk: Desk, kind: Destructible.Kind, pos: Vector3, rot_y := 0.0) -> void:
-	var d := Destructible.create(kind)
+func _item(parent: Node3D, desk: Desk, kind: Destructible.Kind, pos: Vector3, rot_y := 0.0, variant := 0) -> void:
+	var d := Destructible.create(kind, variant)
 	_place(parent, d, pos, rot_y)
 	desk.items.append(d)
 

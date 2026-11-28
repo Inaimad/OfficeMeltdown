@@ -122,6 +122,7 @@ func _run() -> void:
 	_weapons = _player.get_node("Head/Camera3D/Weapons")
 	var pistol: Pistol = _weapons.get_node("Pistol")
 	var shotgun: Shotgun = _weapons.get_node("Shotgun")
+	_weapons.force_aim = true  # most checks need bullets to go exactly where aimed
 	var total := get_tree().get_nodes_in_group("destructible").size()
 	print("destructible things in level: ", total)
 	_check(total > 200, "level contains many destructible things (%d)" % total)
@@ -161,6 +162,78 @@ func _run() -> void:
 			worst = maxf(worst, (c as Node3D).global_position.distance_to(expected))
 	_check(worst < 0.05, "sparks appear at the impact point, not at the map centre (off by %.2f m)" % worst)
 
+	# --- accuracy: hip fire lands anywhere inside the crosshair circle, aimed fire goes exactly where you aim
+	_stand(Vector3(0, 0, 11.5), Vector3(0, 1.55, -14.0))
+	_weapons.select(0)
+	await _wait(0.6)
+	var base_fov: float = _weapons._base_fov
+	_weapons.force_aim = true
+	await _wait(0.5)
+	_check(_weapons.aim_amount > 0.99, "right-mouse aim reaches full aim (%.2f)" % _weapons.aim_amount)
+	_check(cam.fov < base_fov * 0.9, "aiming zooms in slightly (fov %.0f -> %.0f)" % [base_fov, cam.fov])
+	_check(pistol.position.distance_to(pistol.ads_pos) < 0.01, "pistol glides to the screen centre while aiming")
+	await _shot("11_ads_pistol")
+	_check(_weapons.crosshair_radius(720.0) < 1.0, "no spread cone while aiming (radius %.1f px)" % _weapons.crosshair_radius(720.0))
+	var worst_ads := 0.0
+	var fwd := -cam.global_transform.basis.z
+	for i in 20:
+		pistol._cooldown = 0.0
+		pistol.fire()
+		worst_ads = maxf(worst_ads, rad_to_deg(acos(clampf(pistol.last_dir.dot(fwd), -1.0, 1.0))))
+	_check(worst_ads < 0.01, "aimed pistol shots go exactly where aimed (worst %.3f deg)" % worst_ads)
+	_weapons.force_aim = false
+	await _wait(0.6)
+	_check(cam.fov > base_fov * 0.99, "zoom returns when the button is released")
+	pistol._bloom = 0.0
+	var hip_cone := pistol.current_spread_deg()
+	var cross_px := _weapons.crosshair_radius(720.0)
+	await _shot("12_hip_crosshair")
+	_check(hip_cone > 1.8 and cross_px > 10.0, "hip fire has a real cone: %.1f deg = crosshair circle of %.0f px" % [hip_cone, cross_px])
+	var worst_hip := 0.0
+	var wide := 0
+	var over := 0
+	for i in 60:
+		pistol._cooldown = 0.0
+		pistol._bloom = 0.0
+		pistol.fire()
+		var ang := rad_to_deg(acos(clampf(pistol.last_dir.dot(fwd), -1.0, 1.0)))
+		worst_hip = maxf(worst_hip, ang)
+		wide += 1 if ang > 0.6 else 0
+		over += 1 if ang > pistol.last_spread_deg + 0.01 else 0
+	_check(over == 0, "no hip bullet leaves the crosshair circle (worst %.2f deg of %.2f)" % [worst_hip, hip_cone])
+	_check(wide > 15 and worst_hip > hip_cone * 0.7, "hip bullets really scatter inside it (%d of 60 more than 0.6 deg off)" % wide)
+	var still := pistol.current_spread_deg()
+	_player.velocity = Vector3(_player.move_speed, 0, 0)
+	var moving := pistol.current_spread_deg()
+	_player.velocity = Vector3.ZERO
+	_check(moving > still + 1.0, "running widens the crosshair (%.1f -> %.1f deg)" % [still, moving])
+	pistol._bloom = 0.0
+	pistol._cooldown = 0.0
+	pistol.fire()
+	pistol._cooldown = 0.0
+	var after_shot := pistol.current_spread_deg()
+	_check(after_shot > hip_cone + 0.5, "firing widens it (bloom: %.1f -> %.1f deg)" % [hip_cone, after_shot])
+	await _wait(1.2)
+	_check(pistol.current_spread_deg() < after_shot - 0.5, "and it settles again")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.action_press("aim")
+		await _wait(0.5)
+		_check(_weapons.aim_amount > 0.9, "holding the right mouse button aims (real input path)")
+		Input.action_release("aim")
+		await _wait(0.5)
+		_check(_weapons.aim_amount < 0.1, "releasing it lowers the weapon")
+	else:
+		print("   (mouse capture unavailable in this environment: input-path aim test skipped)")
+	_weapons.force_aim = true  # back to precise shooting for the rest
+	await _wait(0.4)
+	var monitor_variants := {}
+	for n in get_tree().get_nodes_in_group("destructible"):
+		var dd := n as Destructible
+		if dd != null and dd.kind == Destructible.Kind.MONITOR:
+			monitor_variants[dd.variant] = true
+	_check(monitor_variants.size() == 5 and Mats.screen(0) != Mats.screen(1) and Mats.screen(3) != Mats.screen(4), "monitors show 5 different office apps (%s)" % [monitor_variants.keys()])
+
 	# --- pistol: monitor destroyed, fragments stay forever
 	var mon := _nearest(Destructible, Vector3(2.8, 0.74, 5.25)) as Destructible
 	for n in get_tree().get_nodes_in_group("destructible"):
@@ -168,6 +241,7 @@ func _run() -> void:
 		if dd != null and dd.kind == Destructible.Kind.MONITOR and dd.global_position.distance_to(Vector3(2.8, 0.74, 5.25)) < 0.8:
 			mon = dd
 			break
+	var broken_at_start: int = _level._broken
 	var back := mon.global_transform.basis.z
 	_stand(mon.global_position + back * 3.5, mon.global_position + Vector3(0, 0.39, 0))
 	await _frames(3)
@@ -177,7 +251,7 @@ func _run() -> void:
 		await _wait(0.3)
 		shots += 1
 	_check(not is_instance_valid(mon) or mon.is_queued_for_deletion(), "monitor destroyed by pistol (%d shots)" % shots)
-	_check(_level._broken == 1, "counter registered it (%d)" % _level._broken)
+	_check(_level._broken == broken_at_start + 1, "counter registered it (%d -> %d)" % [broken_at_start, _level._broken])
 	await _wait(1.5)
 	var d1 := _debris_count()
 	_check(d1 >= 5, "monitor left %d fragments" % d1)
@@ -312,7 +386,7 @@ func _run() -> void:
 		if not _gone(pc) and pc._damaged:
 			seen_damaged = true
 	_check(seen_damaged, "computer was damaged (front panel off) before dying")
-	_check(_gone(pc) and shots_pc >= 10, "computer finally destroyed after %d pistol shots" % shots_pc)
+	_check(_gone(pc) and shots_pc >= 15, "computer finally destroyed after %d pistol shots" % shots_pc)
 	_weapons.select(1)
 	await _wait(0.6)
 	var pc2 := _find(Destructible.Kind.COMPUTER, Vector3(2.5, 0.9, 5.5), 8.0)

@@ -29,6 +29,10 @@ func _ready() -> void:
 			d.position.y = 0.6
 		add_child(d)
 		i += 1
+	for v in 5:  # the five monitor screens
+		var m := Destructible.create(Destructible.Kind.MONITOR, v)
+		m.position = Vector3(-2.8 + v * 1.4, 0.0, 1.9)
+		add_child(m)
 	var desk := Desk.create(1.6, 0.8, 1, true)
 	desk.position = Vector3(3.2, 0, -5.0)
 	add_child(desk)
@@ -42,28 +46,30 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/gallery_props.png")
 
-	# close-up of the first row
-	cam.position = Vector3(0.0, 1.5, 2.2)
-	cam.look_at(Vector3(0.0, 0.3, 0.0))
+	# close-up of the five monitor screens
+	cam.position = Vector3(0.0, 0.95, 5.0)
+	cam.look_at(Vector3(0.0, 0.4, 1.9))
 	await get_tree().create_timer(0.3).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/gallery_chair.png")
 
-	# weapons, viewed as in-game but with a plain background
+	# weapons, viewed as in-game (hip pose and aimed down the sights)
 	for c in get_children():
 		if c is Destructible or c is Desk:
 			c.queue_free()
+	cam.fov = 72.0
 	cam.position = Vector3(0, 1.5, 0)
 	cam.rotation = Vector3.ZERO
 	var holder := Weapons.new()
 	holder.add_child(Pistol.new())
 	holder.add_child(Shotgun.new())
 	cam.add_child(holder)
-	await get_tree().create_timer(0.8).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/gallery_pistol.png")
-	holder.select(1)
-	await get_tree().create_timer(0.8).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/gallery_shotgun.png")
+	var out := OS.get_environment("SHOT_DIR")
+	for w in 2:
+		holder.select(w)
+		for aimed in [false, true]:
+			holder.force_aim = aimed
+			await get_tree().create_timer(1.0).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/gallery_%s_%s.png" % [out, "pistol" if w == 0 else "shotgun", "ads" if aimed else "hip"])
 	get_tree().quit()

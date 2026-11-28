@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.3).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.4).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -26,13 +26,18 @@ First launch imports assets (a few seconds). That's it.
 | Mouse | look |
 | Space | jump |
 | Left mouse | shoot (pistol: hold to keep firing; shotgun: one blast per click, pump action) |
+| Right mouse (hold) | aim down the sights: bullets go where you aim, slight zoom, crosshair fades |
 | 1 / 2 / mouse wheel | pistol / shotgun |
 | Esc | pause menu (RESUME / QUIT) |
 
-## What's in v0.3
+## What's in v0.4
 
 - ASCII-art intro → main menu (PLAY / QUIT) → Level 1 (open-space office, 48 workstations, glass meeting room, copier corner)
 - No enemies yet; walk, jump, shoot. **Weapons:** pistol (key 1), pump-action shotgun (key 2 / mouse wheel)
+- **Glock-style pistol** and **Mossberg-style shotgun**, both detailed models held in two hands (the office worker wears a watch)
+- **Accuracy:** from the hip, bullets land anywhere inside the **crosshair circle** (it widens when you run, jump or keep
+  firing); hold the **right mouse button** to aim down the sights (slight zoom, steadier mouse): bullets go where you aim
+- Monitors show **five different office applications** (word processor, spreadsheet, presentation, mail, video call)
 - **Game rule: practically everything can be destroyed**, and the pieces stay on the floor forever:
   monitors, **PCs** (tough: the front panel flies off half-way and they start smoking), phones, **keyboards**, mice, mugs, papers,
   copiers, chairs, **fire extinguishers (burst into a powder cloud)**, **wall clocks**, **the screens between workstations**,
@@ -55,7 +60,7 @@ scripts/
   autoload/game.gd         input map, scene switching, quit
   player/player.gd         movement + mouse look
   weapons/weapon.gd        base class: hitscan, pellets, recoil
-  weapons/pistol.gd  shotgun.gd  weapon_holder.gd (1/2 switching)
+  weapons/pistol.gd  shotgun.gd  weapon_holder.gd (1/2 switching, aiming, zoom)  hands.gd (hands/sleeves)
   props/destructible.gd    every breakable thing (health, damage stages, effects, debris)
   props/desk.gd            desk with breakable legs, tips over
   props/glass_pane.gd      cracks, then shatters

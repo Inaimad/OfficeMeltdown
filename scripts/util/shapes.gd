@@ -52,6 +52,18 @@ static func sphere(radius: float, segs := 12) -> Mesh:
 	return _cache[key]
 
 
+static func torus(inner: float, outer: float, rings := 18, tube_segs := 6) -> Mesh:
+	var key := "torus_%s_%s_%s_%s" % [inner, outer, rings, tube_segs]
+	if not _cache.has(key):
+		var m := TorusMesh.new()
+		m.inner_radius = inner
+		m.outer_radius = outer
+		m.rings = rings
+		m.ring_segments = tube_segs
+		_cache[key] = m
+	return _cache[key]
+
+
 static func quad(size: Vector2) -> Mesh:
 	var key := "quad_%s" % size
 	if not _cache.has(key):
@@ -77,6 +89,10 @@ static func pcyl(pos: Vector3, radius: float, height: float, mat: Material, rot 
 
 static func psph(pos: Vector3, radius: float, mat: Material, scl := Vector3.ONE, segs := 12, rot := Vector3.ZERO) -> Dictionary:
 	return {"mesh": sphere(radius, segs), "xf": _xf(pos, rot, scl), "mat": mat, "col": false}
+
+
+static func ptorus(pos: Vector3, inner: float, outer: float, mat: Material, rot := Vector3.ZERO) -> Dictionary:
+	return {"mesh": torus(inner, outer), "xf": _xf(pos, rot), "mat": mat, "col": false}
 
 
 static func pquad(pos: Vector3, size: Vector2, mat: Material, rot := Vector3.ZERO) -> Dictionary:

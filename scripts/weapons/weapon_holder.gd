@@ -1,22 +1,52 @@
 class_name Weapons
 extends Node3D
-## Keeps the player's weapons and switches between them: keys 1 / 2 or the mouse wheel.
+## Keeps the player's weapons, switches between them (keys 1 / 2 or the mouse wheel) and handles
+## aiming down the sights (hold the right mouse button): the weapon glides to the centre of the
+## screen and the camera zooms in slightly.
 
 signal weapon_changed(display_name: String)
 
+const AIM_SPEED := 7.0  # aim_amount units per second (about 0.15 s to go up)
+
+var aim_amount := 0.0  # 0 = hip, 1 = fully aimed
+var force_aim := false  # tests / debugging
+
 var _weapons: Array[Weapon] = []
 var _index := 0
+var _camera: Camera3D
+var _base_fov := 72.0
 
 
 func _ready() -> void:
+	_camera = get_parent() as Camera3D
+	if _camera != null:
+		_base_fov = _camera.fov
 	for c in get_children():
 		if c is Weapon:
 			_weapons.append(c)
 	select(0)
 
 
+func _process(delta: float) -> void:
+	aim_amount = move_toward(aim_amount, 1.0 if _aim_wanted() else 0.0, delta * AIM_SPEED)
+	if _camera != null and not _weapons.is_empty():
+		_camera.fov = lerpf(_base_fov, _base_fov * current().ads_fov_factor, smoothstep(0.0, 1.0, aim_amount))
+
+
+func _aim_wanted() -> bool:
+	return force_aim or (Input.is_action_pressed("aim") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+
+
 func current() -> Weapon:
 	return _weapons[_index]
+
+
+## Radius of the crosshair circle in canvas pixels = the cone the next bullet can land in.
+func crosshair_radius(canvas_height: float) -> float:
+	if _camera == null or _weapons.is_empty():
+		return 0.0
+	var half_fov := deg_to_rad(_camera.fov) * 0.5
+	return tan(deg_to_rad(current().current_spread_deg())) / tan(half_fov) * canvas_height * 0.5
 
 
 func select(i: int) -> void:

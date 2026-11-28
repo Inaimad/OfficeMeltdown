@@ -38,4 +38,9 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   afterwards made the first burst spawn at the world origin — sparks appeared mid-map instead of at the hit.
 - Sounds are synthesised in `Sfx`. Quake's real sounds can't be shipped (id Software's copyright, and this is for Steam);
   drop your own file at `res://assets/audio/jump.ogg|wav|mp3` and `Sfx.jump()` uses it instead of the synthesised grunt.
+- Weapons (`scripts/weapons/`): `Weapon` base class owns spread/bloom/aiming. For a new weapon set `rest_pos` (hip) and
+  `ads_pos` = (0, -sight_height, -distance) so the sight line passes the screen centre. The crosshair radius is computed
+  from the weapon's current spread cone (`Weapons.crosshair_radius`), so what you see is the accuracy. Viewmodels are
+  built from `Shapes` parts + `Hands.limb/forearm`; shape-alikes only, no brand names or logos (Steam trademark safety).
+- Smoke test fires with `_weapons.force_aim = true` (zero spread) so shots hit exactly; hip accuracy is tested separately.
 - Smoke-test tip: freed nodes can't be passed to typed (`Node`) parameters — keep helper params untyped.
