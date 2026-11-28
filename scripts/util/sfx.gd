@@ -24,6 +24,68 @@ static func glass_break() -> AudioStreamWAV:
 	return _cached("glass_break", 0.7, 6.0, 3200.0, 0.75)
 
 
+## Soft footstep on carpet; i picks one of four variants so steps don't sound identical.
+static func step(i: int) -> AudioStreamWAV:
+	return _cached("step%d" % (i % 4), 0.12, 34.0, 62.0 + (i % 4) * 9.0, 0.8, 11 + (i % 4), 0.1)
+
+
+static func land() -> AudioStreamWAV:
+	return _cached("land", 0.22, 20.0, 52.0, 0.7, 3, 0.09)
+
+
+static func hiss() -> AudioStreamWAV:
+	return _cached("hiss", 1.7, 1.5, 0.0, 1.0, 5, 0.85)
+
+
+## Jump grunt. Drop your own sound into res://assets/audio/jump.ogg (or .wav / .mp3) to replace it.
+static func jump() -> AudioStream:
+	var custom := _from_assets("jump")
+	if custom != null:
+		return custom
+	if not _cache.has("jump"):
+		_cache["jump"] = _grunt()
+	return _cache["jump"]
+
+
+static func _from_assets(sound_name: String) -> AudioStream:
+	for ext in ["ogg", "wav", "mp3"]:
+		var path := "res://assets/audio/%s.%s" % [sound_name, ext]
+		if ResourceLoader.exists(path):
+			return load(path)
+	return null
+
+
+## A short "hup": a falling buzzy voice (sawtooth) through two vowel-like resonances plus a little breath.
+static func _grunt() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.30
+	var n := int(dur * rate)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase := 0.0
+	var low1 := 0.0
+	var band1 := 0.0
+	var low2 := 0.0
+	var band2 := 0.0
+	var k1 := 2.0 * sin(PI * 640.0 / rate)
+	var k2 := 2.0 * sin(PI * 1150.0 / rate)
+	for i in n:
+		var t := float(i) / rate
+		phase = fmod(phase + lerpf(175.0, 108.0, t / dur) / rate, 1.0)
+		var src := (phase * 2.0 - 1.0) * 0.85 + (rng.randf() * 2.0 - 1.0) * 0.3
+		low1 += k1 * band1
+		var high1 := src - low1 - 0.22 * band1
+		band1 += k1 * high1
+		low2 += k2 * band2
+		var high2 := src - low2 - 0.22 * band2
+		band2 += k2 * high2
+		var env := minf(t / 0.03, 1.0) * exp(-t * 7.5)
+		samples[i] = (band1 + 0.6 * band2) * env
+	return _to_wav(samples, 0.85, rate, true)
+
+
 static func hit() -> AudioStreamWAV:
 	return _cached("hit", 0.07, 60.0, 600.0, 0.6)
 
@@ -32,24 +94,37 @@ static func smash() -> AudioStreamWAV:
 	return _cached("smash", 0.45, 9.0, 70.0, 0.85)
 
 
-static func _cached(key: String, duration: float, decay: float, tone_hz: float, noise_amt: float) -> AudioStreamWAV:
+static func _cached(key: String, duration: float, decay: float, tone_hz: float, noise_amt: float, seed_ := 7, lowpass := 1.0) -> AudioStreamWAV:
 	if not _cache.has(key):
-		_cache[key] = _synth(duration, decay, tone_hz, noise_amt)
+		_cache[key] = _synth(duration, decay, tone_hz, noise_amt, seed_, lowpass)
 	return _cache[key]
 
 
-static func _synth(duration: float, decay: float, tone_hz: float, noise_amt: float) -> AudioStreamWAV:
+static func _synth(duration: float, decay: float, tone_hz: float, noise_amt: float, seed_ := 7, lowpass := 1.0) -> AudioStreamWAV:
 	var rate := 22050
 	var n := int(duration * rate)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var bytes := PackedByteArray()
-	bytes.resize(n * 2)
+	rng.seed = seed_
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp := 0.0
 	for i in n:
 		var t := float(i) / rate
 		var s := (rng.randf() * 2.0 - 1.0) * noise_amt + sin(TAU * tone_hz * t) * (1.0 - noise_amt)
-		s *= exp(-t * decay)
-		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000.0))
+		lp += lowpass * (s - lp)  # one-pole low-pass (1.0 = off)
+		samples[i] = lp * exp(-t * decay)
+	return _to_wav(samples, 0.8, rate, lowpass < 0.99)  # low-passed sounds are quiet: normalise them
+
+
+static func _to_wav(samples: PackedFloat32Array, peak: float, rate := 22050, normalize := false) -> AudioStreamWAV:
+	var top := 0.0001
+	for v in samples:
+		top = maxf(top, absf(v))
+	var gain := peak / top if normalize else 1.0
+	var bytes := PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for i in samples.size():
+		bytes.encode_s16(i * 2, int(clampf(samples[i] * gain, -1.0, 1.0) * 30000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = rate
@@ -71,7 +146,7 @@ static func play_3d(parent: Node, stream: AudioStream, pos: Vector3, volume_db :
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
 	p.volume_db = volume_db
+	p.position = parent.to_local(pos) if parent is Node3D else pos
 	parent.add_child(p)
-	p.global_position = pos
 	p.finished.connect(p.queue_free)
 	p.play()

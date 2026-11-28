@@ -147,32 +147,16 @@ static func _template(w: float, d: float, variant: int, workstation: bool) -> Di
 	return tpl
 
 
-## Things lying on the desk: keyboard, mouse and a few knick-knacks (welded to the desk).
+## Small welded knick-knacks (the shootable things - keyboard, mouse, mug, papers - are separate objects).
 static func _decor(variant: int) -> Array:
 	var dark := Mats.solid(Color(0.10, 0.10, 0.11))
-	var keycap := Mats.solid(Color(0.78, 0.78, 0.8))
 	var y := TOP_HEIGHT
-	var parts: Array = [
-		Shapes.pbox(Vector3(0, y + 0.01, 0.20), Vector3(0.44, 0.02, 0.16), dark, 0.006),
-		Shapes.psph(Vector3(0.34, y + 0.012, 0.2), 0.03, dark, Vector3(1.0, 0.45, 1.5), 10),
-	]
-	for r in 4:
-		for c in 13:
-			parts.append(Shapes.pbox(Vector3(-0.19 + c * 0.0315, y + 0.024, 0.145 + r * 0.032), Vector3(0.026, 0.008, 0.026), keycap, 0.0))
-	var white := Mats.solid(Color(0.95, 0.95, 0.95))
-	var mug := Mats.solid([Color(0.8, 0.2, 0.2), Color(0.2, 0.5, 0.8), Color(0.9, 0.8, 0.2)][variant % 3])
+	var parts: Array = []
 	match variant % 3:
-		0:
-			parts.append(Shapes.pcyl(Vector3(-0.32, y + 0.05, 0.25), 0.04, 0.10, mug, Vector3.ZERO, false, 14))
-			parts.append(Shapes.pbox(Vector3(-0.275, y + 0.055, 0.25), Vector3(0.012, 0.06, 0.03), mug, 0.004))
-			parts.append(Shapes.pbox(Vector3(0.58, y + 0.02, 0.2), Vector3(0.21, 0.04, 0.30), white, 0.004, Vector3(0, 0.15, 0)))
 		1:
 			parts.append(Shapes.pcyl(Vector3(-0.4, y + 0.06, 0.05), 0.04, 0.12, dark, Vector3.ZERO, false, 12))
 			for i in 3:
-				parts.append(Shapes.pcyl(Vector3(-0.4 + (i - 1) * 0.012, y + 0.16, 0.05), 0.004, 0.14, mug, Vector3(0.1 * (i - 1), 0, 0.15 * (i - 1)), false, 5))
-			parts.append(Shapes.pbox(Vector3(0.55, y + 0.012, 0.25), Vector3(0.18, 0.024, 0.24), Mats.solid(Color(0.2, 0.3, 0.55)), 0.004, Vector3(0, -0.2, 0)))
+				parts.append(Shapes.pcyl(Vector3(-0.4 + (i - 1) * 0.012, y + 0.16, 0.05), 0.004, 0.14, Mats.solid(Color(0.2, 0.5, 0.8)), Vector3(0.1 * (i - 1), 0, 0.15 * (i - 1)), false, 5))
 		2:
-			parts.append(Shapes.pcyl(Vector3(0.45, y + 0.05, 0.3), 0.04, 0.10, mug, Vector3.ZERO, false, 14))
-			parts.append(Shapes.pbox(Vector3(-0.3, y + 0.01, 0.28), Vector3(0.08, 0.02, 0.08), Mats.solid(Color(1.0, 0.9, 0.3)), 0.0, Vector3(0, 0.3, 0)))
-			parts.append(Shapes.pbox(Vector3(0.6, y + 0.025, 0.1), Vector3(0.21, 0.05, 0.30), white, 0.004, Vector3(0, -0.1, 0)))
+			parts.append(Shapes.pbox(Vector3(-0.3, y + 0.01, 0.1), Vector3(0.08, 0.02, 0.08), Mats.solid(Color(1.0, 0.9, 0.3)), 0.0, Vector3(0, 0.3, 0)))
 	return parts

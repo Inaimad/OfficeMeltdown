@@ -83,11 +83,18 @@ static func pquad(pos: Vector3, size: Vector2, mat: Material, rot := Vector3.ZER
 	return {"mesh": quad(size), "xf": _xf(pos, rot), "mat": mat, "col": false}
 
 
+## An invisible collision-only box (e.g. to make a plant's foliage shootable).
+static func pcol(pos: Vector3, size: Vector3) -> Dictionary:
+	return {"mesh": box(size), "xf": Transform3D(Basis.IDENTITY, pos), "mat": null, "col": true, "hidden": true}
+
+
 ## Merges all parts into one ArrayMesh with one surface per material.
 static func merge(parts: Array) -> ArrayMesh:
 	var by_mat := {}
 	var order: Array = []
 	for p in parts:
+		if p.get("hidden", false):
+			continue
 		var st: SurfaceTool = by_mat.get(p.mat)
 		if st == null:
 			st = SurfaceTool.new()

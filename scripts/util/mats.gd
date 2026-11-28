@@ -120,6 +120,31 @@ static func _rect(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color) -> v
 			img.set_pixel(x, y, c)
 
 
+## Soft round sprite for smoke / powder clouds (billboarded, vertex-colour tinted).
+static func puff() -> StandardMaterial3D:
+	if not _cache.has("puff"):
+		const S := 64
+		var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+		for y in S:
+			for x in S:
+				var d := Vector2(x - S / 2.0 + 0.5, y - S / 2.0 + 0.5).length() / (S / 2.0)
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.particles_anim_h_frames = 1
+		m.particles_anim_v_frames = 1
+		m.particles_anim_loop = false
+		m.albedo_texture = ImageTexture.create_from_image(img)
+		_cache["puff"] = m
+	return _cache["puff"]
+
+
 ## Spider-web crack decal for glass. variant picks one of a few pre-generated patterns.
 static func crack(variant: int) -> StandardMaterial3D:
 	var key := "crack_%d" % (variant % 3)

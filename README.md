@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.2).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.3).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -29,16 +29,18 @@ First launch imports assets (a few seconds). That's it.
 | 1 / 2 / mouse wheel | pistol / shotgun |
 | Esc | pause menu (RESUME / QUIT) |
 
-## What's in v0.2
+## What's in v0.3
 
-- ASCII-art intro → main menu (PLAY / QUIT) → Level 1
-- Level 1: one open-space office — 48 workstations, partitions, round pillars, glass meeting room, copier corner,
-  plants, bins, water cooler, windows, clock, posters. Detailed models (bevelled edges, cylinders, keyboards with keys, ...)
-- No enemies yet; walk, jump, shoot
-- **Weapons:** pistol (key 1) and pump-action shotgun (key 2): 8 pellets, much more damage, pump animation
-- **Everything breakable, nothing vanishes:** monitors, PCs, phones, copiers, chairs break into pieces that stay on the floor forever
-- **Glass:** shots 1–2 leave spider-web cracks, then the pane shatters into shards
-- **Desks are hard, but have four legs:** shoot one leg off and the desk tips over (real physics); everything on it falls off
+- ASCII-art intro → main menu (PLAY / QUIT) → Level 1 (open-space office, 48 workstations, glass meeting room, copier corner)
+- No enemies yet; walk, jump, shoot. **Weapons:** pistol (key 1), pump-action shotgun (key 2 / mouse wheel)
+- **Game rule: practically everything can be destroyed**, and the pieces stay on the floor forever:
+  monitors, **PCs** (tough: the front panel flies off half-way and they start smoking), phones, **keyboards**, mice, mugs, papers,
+  copiers, chairs, **fire extinguishers (burst into a powder cloud)**, **wall clocks**, **the screens between workstations**,
+  bins, plants, water cooler, posters, whiteboard, **ceiling lights (the room gets darker)**
+- **Glass** (meeting room walls and all windows): shots 1–2 leave spider-web cracks, then it shatters into shards
+- **Desks are hard but have four legs:** shoot one off and the desk tips over (real physics); everything on it falls off
+- **Sound:** footsteps while running, a grunt when jumping, a thud when landing (all synthesised placeholders).
+  Put your own `jump.ogg` / `.wav` in `assets/audio/` to replace the jump sound
 - ESC freezes and greys out the game; QUIT exits
 
 ## Project layout
@@ -54,7 +56,7 @@ scripts/
   player/player.gd         movement + mouse look
   weapons/weapon.gd        base class: hitscan, pellets, recoil
   weapons/pistol.gd  shotgun.gd  weapon_holder.gd (1/2 switching)
-  props/destructible.gd    monitor / computer / phone / copier / chair (health, debris)
+  props/destructible.gd    every breakable thing (health, damage stages, effects, debris)
   props/desk.gd            desk with breakable legs, tips over
   props/glass_pane.gd      cracks, then shatters
   props/debris.gd          permanent fragments

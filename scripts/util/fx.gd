@@ -4,9 +4,24 @@ class_name Fx
 const MAX_HOLES := 400
 
 
-static func sparks(parent: Node, pos: Vector3, normal: Vector3, count := 8) -> void:
+## Creates a particle emitter already positioned at `pos` (world space). Always position emitters
+## BEFORE they enter the tree: setting global_position afterwards made the first burst spawn at the
+## world origin (sparks showed up mid-map instead of at the hit).
+static func _emitter(parent: Node, pos: Vector3) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.position = parent.to_local(pos) if parent is Node3D else pos
+	return p
+
+
+static func _start(parent: Node, p: CPUParticles3D) -> void:
+	parent.add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+static func sparks(parent: Node, pos: Vector3, normal: Vector3, count := 8) -> void:
+	var p := _emitter(parent, pos)
 	p.explosiveness = 1.0
 	p.amount = count
 	p.lifetime = 0.35
@@ -19,10 +34,81 @@ static func sparks(parent: Node, pos: Vector3, normal: Vector3, count := 8) -> v
 	bm.size = Vector3.ONE * 0.025
 	bm.material = Mats.emissive(Color(1.0, 0.8, 0.3), 2.0)
 	p.mesh = bm
-	parent.add_child(p)
-	p.global_position = pos
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+	_start(parent, p)
+
+
+## A billowing cloud of soft sprites. size = sprite diameter in metres.
+static func cloud(parent: Node, pos: Vector3, color: Color, amount: int, size: float, lifetime: float, speed: float, rise := 0.1) -> void:
+	var p := _emitter(parent, pos)
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	q.material = Mats.puff()
+	p.mesh = q
+	p.amount = amount
+	p.lifetime = lifetime
+	p.explosiveness = 0.85
+	p.randomness = 0.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = size * 0.15
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = speed * 0.3
+	p.initial_velocity_max = speed
+	p.damping_min = 1.2
+	p.damping_max = 2.2
+	p.gravity = Vector3(0, rise, 0)
+	p.scale_amount_min = size * 0.6
+	p.scale_amount_max = size
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.0))
+	p.scale_amount_curve = grow
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.12, 0.6, 1.0])
+	g.colors = PackedColorArray([
+		Color(color.r, color.g, color.b, 0.0), Color(color.r, color.g, color.b, color.a),
+		Color(color.r, color.g, color.b, color.a * 0.55), Color(color.r, color.g, color.b, 0.0)])
+	p.color_ramp = g
+	p.custom_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, 10, 16))
+	_start(parent, p)
+
+
+## Fire-extinguisher powder: a big white cloud that hangs in the air for a few seconds.
+static func powder(parent: Node, pos: Vector3, strength := 1.0) -> void:
+	cloud(parent, pos, Color(0.96, 0.96, 0.98, 0.8), int(40 * strength) + 6, 2.6 * strength + 0.5, 4.5, 2.4 * strength + 0.4, 0.15)
+
+
+static func smoke(parent: Node, pos: Vector3, strength := 1.0) -> void:
+	cloud(parent, pos, Color(0.18, 0.18, 0.2, 0.7), int(14 * strength) + 4, 0.7 * strength + 0.2, 2.2, 0.9, 0.6)
+
+
+static func splash(parent: Node, pos: Vector3) -> void:
+	var p := _emitter(parent, pos)
+	p.explosiveness = 1.0
+	p.amount = 36
+	p.lifetime = 0.9
+	p.direction = Vector3.UP
+	p.spread = 75.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 3.8
+	p.gravity = Vector3(0, -9.8, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.02
+	sm.height = 0.04
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = Mats.emissive(Color(0.45, 0.7, 1.0), 0.6)
+	p.mesh = sm
+	_start(parent, p)
+
+
+## A puddle that stays on the floor.
+static func puddle(parent: Node, pos: Vector3, radius := 0.6) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Shapes.cyl(radius, 0.004, 20)
+	mi.material_override = Mats.glass(Color(0.45, 0.65, 0.95, 0.45))
+	mi.position = parent.to_local(Vector3(pos.x, 0.004, pos.z)) if parent is Node3D else pos
+	parent.add_child(mi)
 
 
 ## Bullet mark, parented to what was hit so it moves with it (e.g. a toppling desk).

@@ -48,7 +48,10 @@ func _ready() -> void:
 	_hud.set_weapon(_weapons.current().display_name)
 
 
-func _on_destroyed(_who: Node) -> void:
+func _on_destroyed(who: Node) -> void:
+	if who.has_meta("light"):  # a ceiling fixture went out
+		var l: OmniLight3D = who.get_meta("light")
+		l.light_energy = maxf(l.light_energy - float(who.get_meta("dim")), 0.0)
 	_broken += 1
 	_hud.set_progress(_broken, _total)
 
@@ -88,19 +91,8 @@ func _build_shell() -> void:
 
 
 func _build_lights() -> void:
-	var frame := Mats.solid(Color(0.82, 0.82, 0.80))
-	var diffuser := Mats.emissive(Color(1.0, 0.98, 0.90), 1.2)
-	var tube := Mats.solid(Color(1.0, 1.0, 1.0))
-	for x in [-16.0, -8.0, 0.0, 8.0, 16.0]:
-		for z in [-8.0, 0.0, 8.0]:
-			var parts: Array = [
-				Shapes.pbox(Vector3(0, 0, 0), Vector3(1.3, 0.05, 0.7), frame, 0.015),
-				Shapes.pbox(Vector3(0, -0.02, 0), Vector3(1.2, 0.012, 0.6), diffuser, 0.0),
-			]
-			for tz in [-0.15, 0.15]:
-				parts.append(Shapes.pcyl(Vector3(0, -0.035, tz), 0.012, 1.1, tube, Vector3(0, 0, PI / 2), false, 8))
-			Build.compound(_office, Vector3(x, H - 0.025, z), parts, 0.0, false)
 	# 8 real lights (the Compatibility renderer allows 8 per object)
+	var omnis: Array[OmniLight3D] = []
 	for x in [-14.0, -4.7, 4.7, 14.0]:
 		for z in [-7.0, 7.0]:
 			var l := OmniLight3D.new()
@@ -109,6 +101,24 @@ func _build_lights() -> void:
 			l.light_energy = 0.9
 			l.omni_range = 16.0
 			_office.add_child(l)
+			omnis.append(l)
+	# 15 ceiling fixtures you can shoot out; each one dims the nearest real light a bit
+	var shares := {}
+	var fixtures: Array[Destructible] = []
+	for x in [-16.0, -8.0, 0.0, 8.0, 16.0]:
+		for z in [-8.0, 0.0, 8.0]:
+			var f := Destructible.create(Destructible.Kind.LIGHT)
+			_place(_office, f, Vector3(x, H - 0.025, z))
+			var best: OmniLight3D = omnis[0]
+			for l in omnis:
+				if Vector2(l.position.x - x, l.position.z - z).length() < Vector2(best.position.x - x, best.position.z - z).length():
+					best = l
+			f.set_meta("light", best)
+			shares[best] = shares.get(best, 0) + 1
+			fixtures.append(f)
+	for f in fixtures:
+		var l: OmniLight3D = f.get_meta("light")
+		f.set_meta("dim", 0.9 / shares[l])
 
 
 func _build_windows() -> void:
@@ -148,23 +158,24 @@ func _window(pos: Vector3, rot_y: float) -> void:
 		Shapes.pbox(Vector3(0, -0.82, 0.07), Vector3(2.4, 0.04, 0.16), frame, 0.015),  # sill
 	]
 	Build.compound(_office, pos, parts, rot_y, false)
+	# the glass itself: crack it, then it shatters and the bright "outside" shows through
+	var glass := GlassPane.create(2.0, 1.4)
+	glass.position = pos + Basis(Vector3.UP, rot_y) * Vector3(0, 0, 0.035)
+	glass.rotation.y = rot_y
+	_office.add_child(glass)
 
 
 # --- desks ---------------------------------------------------------------------------
 
 func _build_pods() -> void:
-	var fabric := Mats.solid(Color(0.34, 0.40, 0.50))
-	var rim := Mats.solid(Color(0.22, 0.26, 0.33))
 	for px in POD_X:
 		for pz in POD_Z:
 			var c := Vector3(px, 0.0, pz)
-			var parts: Array = [
-				Shapes.pbox(Vector3(0, 1.04, 0), Vector3(3.4, 0.6, 0.05), fabric, 0.02, Vector3.ZERO, true),
-				Shapes.pbox(Vector3(0, 1.35, 0), Vector3(3.4, 0.03, 0.07), rim, 0.012),
-			]
+			# the low screen between the two rows: four sections + two side dividers, all breakable
+			for i in 4:
+				_place(_office, Destructible.create(Destructible.Kind.PARTITION), c + Vector3(-1.275 + i * 0.85, 0.74, 0))
 			for side in [1, -1]:
-				parts.append(Shapes.pbox(Vector3(0, 0.94, side * 0.45), Vector3(0.04, 0.4, 0.7), fabric, 0.012, Vector3.ZERO, true))
-			Build.compound(_office, c, parts)
+				_place(_office, Destructible.create(Destructible.Kind.DIVIDER), c + Vector3(0, 0.74, side * 0.45))
 			for side in [1, -1]:
 				for ix in [-1, 1]:
 					_workstation(c + Vector3(ix * 0.85, 0.0, side * 0.45), 0.0 if side > 0 else PI)
@@ -180,6 +191,12 @@ func _workstation(pos: Vector3, rot_y: float) -> void:
 	var desk := Desk.create(1.6, 0.8, _rng.randi() % 3, true)
 	ws.add_child(desk)
 	_item(ws, desk, Destructible.Kind.MONITOR, Vector3(0.05, 0.74, -0.2))
+	_item(ws, desk, Destructible.Kind.KEYBOARD, Vector3(0.0, 0.74, 0.2))
+	_item(ws, desk, Destructible.Kind.MOUSE, Vector3(0.34, 0.74, 0.2), _rng.randf_range(-0.3, 0.3))
+	if _rng.randf() < 0.8:
+		_item(ws, desk, Destructible.Kind.MUG, Vector3(-0.3, 0.74, 0.27), _rng.randf_range(-3.0, 3.0))
+	if _rng.randf() < 0.7:
+		_item(ws, desk, Destructible.Kind.PAPERS, Vector3(0.58, 0.74, 0.27), _rng.randf_range(-0.4, 0.4))
 	if _rng.randf() < 0.9:
 		_item(ws, desk, Destructible.Kind.PHONE, Vector3(0.62, 0.74, -0.05), _rng.randf_range(-0.3, 0.3))
 	if _rng.randf() < 0.85:
@@ -259,16 +276,7 @@ func _build_meeting_room() -> void:
 	_item(_office, table, Destructible.Kind.PHONE, Vector3(15.3, 0.74, 9.1), -0.5)
 
 	# whiteboard on the east wall
-	var wb: Array = [
-		Shapes.pbox(Vector3(0, 0, 0), Vector3(0.04, 1.2, 2.6), Mats.solid(Color(0.96, 0.96, 0.98)), 0.0),
-		Shapes.pbox(Vector3(0.01, 0.65, 0), Vector3(0.06, 0.06, 2.7), Mats.solid(Color(0.7, 0.7, 0.72)), 0.01),
-		Shapes.pbox(Vector3(0.01, -0.65, 0), Vector3(0.06, 0.06, 2.7), Mats.solid(Color(0.7, 0.7, 0.72)), 0.01),
-		Shapes.pbox(Vector3(0.05, -0.68, 0), Vector3(0.1, 0.03, 1.2), Mats.solid(Color(0.7, 0.7, 0.72)), 0.01),
-		Shapes.pbox(Vector3(0.08, -0.65, -0.3), Vector3(0.025, 0.025, 0.12), Mats.solid(Color(0.1, 0.2, 0.8)), 0.005),
-		Shapes.pbox(Vector3(0.08, -0.65, 0.0), Vector3(0.025, 0.025, 0.12), Mats.solid(Color(0.8, 0.1, 0.1)), 0.005),
-		Shapes.pbox(Vector3(0.025, 0.1, -0.4), Vector3(0.01, 0.5, 0.9), Mats.solid(Color(0.15, 0.25, 0.7)), 0.0, Vector3(0, 0, 0.1)),
-	]
-	Build.compound(_office, Vector3(W / 2 - 0.05, 1.5, 9.0), wb, 0.0, false)
+	_place(_office, Destructible.create(Destructible.Kind.WHITEBOARD), Vector3(W / 2 - 0.04, 1.5, 9.0), -PI / 2)
 
 
 func _glass(pos: Vector3, width: float, rot_y: float) -> void:
@@ -279,68 +287,15 @@ func _glass(pos: Vector3, width: float, rot_y: float) -> void:
 
 
 func _build_decor() -> void:
-	# potted plants
 	for p in [Vector3(-19.0, 0, -13.0), Vector3(-19.0, 0, 13.0), Vector3(12.2, 0, -5.0), Vector3(12.2, 0, 13.2), Vector3(19.0, 0, 3.0)]:
-		_plant(p)
-	# waste bins
-	var bin := Mats.solid(Color(0.22, 0.24, 0.27))
+		_place(_office, Destructible.create(Destructible.Kind.PLANT), p, _rng.randf() * TAU)
 	for p in [Vector3(-17.5, 0, -9.0), Vector3(-17.5, 0, 5.0), Vector3(8.0, 0, -4.5), Vector3(8.0, 0, 8.5), Vector3(-9.0, 0, 11.5)]:
-		var parts: Array = [
-			Shapes.pcyl(Vector3(0, 0.27, 0), 0.19, 0.54, bin, Vector3.ZERO, true, 18, 0.22),
-			Shapes.pcyl(Vector3(0, 0.55, 0), 0.23, 0.03, Mats.solid(Color(0.12, 0.13, 0.15)), Vector3.ZERO, false, 18),
-		]
-		Build.compound(_office, p, parts)
-	# water cooler
-	var blue := Mats.glass(Color(0.4, 0.65, 0.95, 0.6))
-	var white := Mats.solid(Color(0.92, 0.92, 0.94))
-	var cooler: Array = [
-		Shapes.pbox(Vector3(0, 0.45, 0), Vector3(0.34, 0.9, 0.34), white, 0.03, Vector3.ZERO, true, 3),
-		Shapes.pcyl(Vector3(0, 1.12, 0), 0.15, 0.36, blue, Vector3.ZERO, false, 16),
-		Shapes.psph(Vector3(0, 1.3, 0), 0.15, blue, Vector3(1, 0.7, 1), 12),
-		Shapes.pcyl(Vector3(0.05, 0.78, 0.18), 0.015, 0.05, Mats.solid(Color(0.2, 0.4, 0.9)), Vector3(PI / 2, 0, 0), false, 8),
-		Shapes.pcyl(Vector3(-0.05, 0.78, 0.18), 0.015, 0.05, Mats.solid(Color(0.9, 0.2, 0.2)), Vector3(PI / 2, 0, 0), false, 8),
-	]
-	Build.compound(_office, Vector3(19.3, 0, -3.0), cooler)
-	# fire extinguisher and a wall clock
-	var red := Mats.solid(Color(0.75, 0.1, 0.08))
-	var ext: Array = [
-		Shapes.pcyl(Vector3(0, 0.35, 0), 0.07, 0.5, red, Vector3.ZERO, false, 14),
-		Shapes.psph(Vector3(0, 0.62, 0), 0.07, red, Vector3.ONE, 10),
-		Shapes.pcyl(Vector3(0, 0.72, 0), 0.02, 0.06, Mats.solid(Color(0.1, 0.1, 0.1)), Vector3.ZERO, false, 8),
-		Shapes.pbox(Vector3(0.05, 0.7, 0), Vector3(0.1, 0.02, 0.03), Mats.solid(Color(0.1, 0.1, 0.1)), 0.005),
-	]
-	Build.compound(_office, Vector3(-W / 2 + 0.12, 0.75, -1.0), ext, 0.0, false)
-	var clock: Array = [
-		Shapes.pcyl(Vector3.ZERO, 0.26, 0.04, Mats.solid(Color(0.1, 0.1, 0.1)), Vector3(PI / 2, 0, 0), false, 28),
-		Shapes.pcyl(Vector3(0, 0, 0.012), 0.23, 0.02, Mats.solid(Color(0.95, 0.95, 0.95)), Vector3(PI / 2, 0, 0), false, 28),
-		Shapes.pbox(Vector3(0.0, 0.07, 0.03), Vector3(0.015, 0.15, 0.01), Mats.solid(Color(0.05, 0.05, 0.05)), 0.0),
-		Shapes.pbox(Vector3(0.06, 0.0, 0.03), Vector3(0.11, 0.02, 0.01), Mats.solid(Color(0.05, 0.05, 0.05)), 0.0),
-	]
-	Build.compound(_office, Vector3(-6.0, 2.5, -D / 2 + 0.04), clock, 0.0, false)
-	# posters on the west wall
+		_place(_office, Destructible.create(Destructible.Kind.BIN), p)
+	_place(_office, Destructible.create(Destructible.Kind.COOLER), Vector3(19.3, 0, -3.0), -PI / 2)
+	# wall things (their local +Z faces into the room)
+	_place(_office, Destructible.create(Destructible.Kind.EXTINGUISHER), Vector3(-W / 2 + 0.09, 0.75, -1.0), PI / 2)
+	_place(_office, Destructible.create(Destructible.Kind.EXTINGUISHER), Vector3(W / 2 - 0.09, 0.75, 12.5), -PI / 2)
+	_place(_office, Destructible.create(Destructible.Kind.CLOCK), Vector3(-6.0, 2.5, -D / 2 + 0.04))
+	_place(_office, Destructible.create(Destructible.Kind.CLOCK), Vector3(4.0, 2.5, D / 2 - 0.04), PI)
 	for z in [-6.0, 6.0]:
-		var poster: Array = [
-			Shapes.pbox(Vector3.ZERO, Vector3(0.03, 1.0, 0.7), Mats.solid(Color(0.95, 0.93, 0.85)), 0.004),
-			Shapes.pbox(Vector3(0.02, 0.1, 0), Vector3(0.01, 0.5, 0.5), Mats.solid(Color(0.8, 0.25, 0.2) if z < 0 else Color(0.2, 0.5, 0.75)), 0.0),
-		]
-		Build.compound(_office, Vector3(-W / 2 + 0.03, 1.7, z), poster, 0.0, false)
-
-
-func _plant(pos: Vector3) -> void:
-	var pot := Mats.solid(Color(0.55, 0.28, 0.18))
-	var soil := Mats.solid(Color(0.15, 0.10, 0.07))
-	var leaf := Mats.solid(Color(0.13, 0.46, 0.20))
-	var leaf2 := Mats.solid(Color(0.20, 0.55, 0.25))
-	var parts: Array = [
-		Shapes.pcyl(Vector3(0, 0.22, 0), 0.22, 0.44, pot, Vector3.ZERO, true, 16, 0.28),
-		Shapes.pcyl(Vector3(0, 0.43, 0), 0.26, 0.04, pot, Vector3.ZERO, false, 16),
-		Shapes.pcyl(Vector3(0, 0.45, 0), 0.22, 0.02, soil, Vector3.ZERO, false, 16),
-		Shapes.pcyl(Vector3(0, 0.75, 0), 0.025, 0.6, leaf, Vector3.ZERO, false, 6),
-	]
-	for i in 14:
-		var a := i * TAU / 14.0 + float(i % 3) * 0.3
-		var up := 0.55 + 0.12 * float(i % 4)
-		var out := 0.18 + 0.05 * float(i % 3)
-		parts.append(Shapes.psph(Vector3(sin(a) * out, 0.55 + up * 0.7, cos(a) * out), 0.14, leaf if i % 2 == 0 else leaf2,
-			Vector3(0.5, 0.18, 1.2), 8, Vector3(-0.7 - 0.1 * (i % 3), a, 0)))
-	Build.compound(_office, pos, parts)
+		_place(_office, Destructible.create(Destructible.Kind.POSTER), Vector3(-W / 2 + 0.03, 1.7, z), PI / 2)

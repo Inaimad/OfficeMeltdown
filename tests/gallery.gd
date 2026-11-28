@@ -17,28 +17,34 @@ func _ready() -> void:
 	add_child(light)
 	Build.box(self, Vector3(0, -0.5, 0), Vector3(20, 1, 20), Mats.carpet())
 
-	var x := -3.0
-	for k in [Destructible.Kind.MONITOR, Destructible.Kind.COMPUTER, Destructible.Kind.PHONE, Destructible.Kind.CHAIR, Destructible.Kind.COPIER]:
+	# every kind of breakable thing, in rows
+	var i := 0
+	for k in Destructible.Kind.values():
 		var d := Destructible.create(k)
-		d.position = Vector3(x, 0, 0)
+		var row := i / 7
+		d.position = Vector3(-4.2 + (i % 7) * 1.4, 0.0, -row * 1.6)
+		if k == Destructible.Kind.CLOCK or k == Destructible.Kind.LIGHT:
+			d.position.y = 0.8
+		if k == Destructible.Kind.POSTER or k == Destructible.Kind.WHITEBOARD:
+			d.position.y = 0.6
 		add_child(d)
-		x += 1.3
+		i += 1
 	var desk := Desk.create(1.6, 0.8, 1, true)
-	desk.position = Vector3(1.6, 0, -1.8)
+	desk.position = Vector3(3.2, 0, -5.0)
 	add_child(desk)
 
 	var cam := Camera3D.new()
 	cam.fov = 60
 	add_child(cam)
-	cam.position = Vector3(0.4, 1.3, 3.2)
-	cam.look_at(Vector3(0.4, 0.4, 0))
+	cam.position = Vector3(0.8, 3.2, 5.5)
+	cam.look_at(Vector3(0.8, 0.4, -1.6))
 	await get_tree().create_timer(0.6).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/gallery_props.png")
 
-	# top-down look at a chair
-	cam.position = Vector3(1.0, 1.6, 1.0)
-	cam.look_at(Vector3(1.0, 0.0, 0.0))
+	# close-up of the first row
+	cam.position = Vector3(0.0, 1.5, 2.2)
+	cam.look_at(Vector3(0.0, 0.3, 0.0))
 	await get_tree().create_timer(0.3).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/gallery_chair.png")

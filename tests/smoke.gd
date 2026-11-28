@@ -55,6 +55,48 @@ func _debris_count() -> int:
 	return n
 
 
+func _find(kind: Destructible.Kind, near: Vector3, max_dist := 1.5) -> Destructible:
+	var best: Destructible = null
+	var best_d := max_dist
+	for n in get_tree().get_nodes_in_group("destructible"):
+		var d := n as Destructible
+		if d != null and d.kind == kind:
+			var dist := d.global_position.distance_to(near)
+			if dist < best_d:
+				best_d = dist
+				best = d
+	return best
+
+
+## Frees everything breakable within r of a point except `keep` (test convenience: clear the line of fire).
+func _clear_around(point: Vector3, r: float, keep: Node) -> void:
+	for n in get_tree().get_nodes_in_group("destructible"):
+		if n != keep and n is Node3D and (n as Node3D).global_position.distance_to(point) < r:
+			n.queue_free()
+
+
+## Fires until the target is gone; returns the number of shots/blasts.
+func _shoot_until_gone(weapon: Weapon, target, max_shots: int, wait := 0.3) -> int:
+	var shots := 0
+	while is_instance_valid(target) and not target.is_queued_for_deletion() and shots < max_shots:
+		weapon.fire()
+		await _wait(wait)
+		shots += 1
+	return shots
+
+
+func _gone(n) -> bool:
+	return not is_instance_valid(n) or n.is_queued_for_deletion()
+
+
+func _clouds() -> int:
+	var n := 0
+	for c in get_tree().current_scene.get_children():
+		if c is CPUParticles3D and (c as CPUParticles3D).amount >= 30:
+			n += 1
+	return n
+
+
 func _nearest(group_class: Variant, to: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_d := 1e9
@@ -68,6 +110,7 @@ func _nearest(group_class: Variant, to: Vector3) -> Node3D:
 
 
 func _run() -> void:
+	seed(123)
 	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
 	var t0 := Time.get_ticks_msec()
 	_level = load("res://scenes/levels/level_01.tscn").instantiate()
@@ -90,6 +133,7 @@ func _run() -> void:
 	await _wait(1.0)
 	Input.action_release("move_forward")
 	_check(_player.global_position.z < z0 - 3.0, "player walks forward (z %.1f -> %.1f)" % [z0, _player.global_position.z])
+	_check(_player.step_count >= 3, "running makes footstep sounds (%d steps)" % _player.step_count)
 	await _wait(0.3)
 	var y0 := _player.global_position.y
 	var max_y := y0
@@ -99,6 +143,7 @@ func _run() -> void:
 		max_y = maxf(max_y, _player.global_position.y)
 	Input.action_release("jump")
 	_check(max_y > y0 + 0.5, "player jumps (peak +%.2f m)" % (max_y - y0))
+	_check(_player.jump_count >= 1 and Sfx.jump() != null and Sfx.land() != null and Sfx.step(0) != null, "jumping plays a sound (%d jumps)" % _player.jump_count)
 	await _wait(1.0)
 
 	# --- pistol: wall leaves a bullet hole
@@ -107,6 +152,14 @@ func _run() -> void:
 	pistol.fire()
 	await _frames(2)
 	_check(get_tree().get_nodes_in_group("bullet_hole").size() >= 1, "pistol shot at the far wall leaves a bullet hole")
+	var cam := _player.get_node("Head/Camera3D") as Camera3D
+	var ray := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_transform.basis.z * 100.0, 1)
+	var expected: Vector3 = _player.get_world_3d().direct_space_state.intersect_ray(ray).position
+	var worst := 0.0
+	for c in get_tree().current_scene.get_children():
+		if c is CPUParticles3D:
+			worst = maxf(worst, (c as Node3D).global_position.distance_to(expected))
+	_check(worst < 0.05, "sparks appear at the impact point, not at the map centre (off by %.2f m)" % worst)
 
 	# --- pistol: monitor destroyed, fragments stay forever
 	var mon := _nearest(Destructible, Vector3(2.8, 0.74, 5.25)) as Destructible
@@ -221,6 +274,108 @@ func _run() -> void:
 	_stand(Vector3(8.0, 0, 1.0), Vector3(14.0, 0.5, -4.0))
 	await _frames(5)
 	await _shot("07_overview")
+
+	# --- fire extinguisher: shot -> powder cloud
+	var ext := _find(Destructible.Kind.EXTINGUISHER, Vector3(-19.9, 0.9, -1.0))
+	_stand(Vector3(-16, 0, -1), ext.global_position + Vector3(0, 0.35, 0))
+	await _frames(3)
+	var clouds_before := _clouds()
+	var shots_e := await _shoot_until_gone(pistol, ext, 8)
+	_check(_gone(ext), "fire extinguisher destroyed (%d shots)" % shots_e)
+	await _frames(3)
+	_check(_clouds() > clouds_before, "destroyed extinguisher releases a powder cloud")
+	await _shot("09_powder_cloud")
+
+	# --- keyboard
+	var kb := _find(Destructible.Kind.KEYBOARD, Vector3(-13.15, 0.74, 5.65), 1.0)
+	_clear_around(kb.global_position + kb.global_transform.basis.z * 1.0, 1.3, kb)
+	_stand(kb.global_position + kb.global_transform.basis.z * 2.5, kb.global_position + Vector3(0, 0.03, 0))
+	await _frames(3)
+	var shots_k := await _shoot_until_gone(pistol, kb, 8)
+	_check(_gone(kb), "keyboard destroyed (%d shots)" % shots_k)
+
+	# --- computer: tough; panel flies off half way; totally destroyed only after many shots
+	var pc := _find(Destructible.Kind.COMPUTER, Vector3(-5.5, 0.9, 5.5), 6.0)
+	_clear_around(pc.global_position + pc.global_transform.basis.z * 1.0, 1.4, pc)
+	_stand(pc.global_position + pc.global_transform.basis.z * 4.0, pc.global_position + Vector3(0, 0.22, 0))
+	await _frames(3)
+	for i in 3:
+		pistol.fire()
+		await _wait(0.3)
+	_check(not _gone(pc) and pc.health > 7, "computer survives 3 pistol shots (health %d)" % pc.health)
+	var shots_pc := 3
+	var seen_damaged := false
+	while not _gone(pc) and shots_pc < 24:
+		pistol.fire()
+		await _wait(0.3)
+		shots_pc += 1
+		if not _gone(pc) and pc._damaged:
+			seen_damaged = true
+	_check(seen_damaged, "computer was damaged (front panel off) before dying")
+	_check(_gone(pc) and shots_pc >= 10, "computer finally destroyed after %d pistol shots" % shots_pc)
+	_weapons.select(1)
+	await _wait(0.6)
+	var pc2 := _find(Destructible.Kind.COMPUTER, Vector3(2.5, 0.9, 5.5), 8.0)
+	_clear_around(pc2.global_position + pc2.global_transform.basis.z * 1.0, 1.4, pc2)
+	_stand(pc2.global_position + pc2.global_transform.basis.z * 2.2, pc2.global_position + Vector3(0, 0.22, 0))
+	await _frames(3)
+	var blasts_pc := await _shoot_until_gone(shotgun, pc2, 8, 1.0)
+	_check(_gone(pc2) and blasts_pc >= 2 and blasts_pc <= 4, "computer needs ~2 shotgun blasts (%d)" % blasts_pc)
+	_weapons.select(0)
+	await _wait(0.5)
+
+	# --- wall clock
+	var clock := _find(Destructible.Kind.CLOCK, Vector3(-6, 2.5, -13.9))
+	_stand(Vector3(-6, 0, -5.5), clock.global_position)
+	await _frames(3)
+	var shots_c := await _shoot_until_gone(pistol, clock, 8)
+	_check(_gone(clock), "wall clock destroyed (%d shots)" % shots_c)
+
+	# --- partition between workstations
+	var part := _find(Destructible.Kind.PARTITION, Vector3(2.425, 1.0, 5.0))
+	_clear_around(part.global_position + Vector3(0, 0.4, 2.0), 2.5, part)
+	_stand(part.global_position + Vector3(0, 0, 4.0), part.global_position + Vector3(0, 0.3, 0))
+	await _frames(3)
+	var shots_p := await _shoot_until_gone(pistol, part, 14)
+	_check(_gone(part), "workstation partition destroyed (%d shots)" % shots_p)
+	await _shot("10_partition_gone")
+
+	# --- window: cracks, then shatters
+	var win := _nearest(GlassPane, Vector3(2.5, 1.75, -13.9)) as GlassPane
+	_stand(Vector3(2.5, 0, -5.0), win.global_position)
+	await _frames(3)
+	var shots_w := await _shoot_until_gone(pistol, win, 6, 0.35)
+	_check(_gone(win) and shots_w == 3, "window glass shatters on the 3rd shot (%d)" % shots_w)
+
+	# --- ceiling light: shoot it out, the room gets darker
+	var lamp := _find(Destructible.Kind.LIGHT, Vector3(0, 3.17, 0), 1.0)
+	var omni: OmniLight3D = lamp.get_meta("light")
+	var energy_before := omni.light_energy
+	_stand(Vector3(0, 0, 3.0), lamp.global_position)
+	await _frames(3)
+	var shots_l := await _shoot_until_gone(pistol, lamp, 6)
+	_check(_gone(lamp) and omni.light_energy < energy_before, "ceiling light shot out and its glow dims (%.2f -> %.2f)" % [energy_before, omni.light_energy])
+
+	# --- everything else: bins, plants, posters, whiteboard, cooler, mug, mouse, papers
+	var misc := {
+		Destructible.Kind.BIN: Vector3(8.0, 0.3, -4.5), Destructible.Kind.PLANT: Vector3(12.2, 0.4, -5.0),
+		Destructible.Kind.POSTER: Vector3(-19.9, 1.7, 6.0), Destructible.Kind.WHITEBOARD: Vector3(19.9, 1.5, 9.0),
+		Destructible.Kind.COOLER: Vector3(19.3, 0.5, -3.0), Destructible.Kind.MUG: Vector3(11.0, 0.8, 5.5),
+		Destructible.Kind.MOUSE: Vector3(11.0, 0.8, 5.6), Destructible.Kind.PAPERS: Vector3(11.4, 0.8, 5.6),
+	}
+	var broken_now: int = _level._broken
+	var debris_before := _debris_count()
+	var made := 0
+	for k in misc:
+		var thing := _find(k, misc[k], 4.0)
+		if thing == null:
+			print("   (no %s found)" % Destructible.Kind.keys()[k])
+			continue
+		thing.take_damage(1000, thing.global_position + Vector3(0, 0.1, 0), Vector3.UP)
+		made += 1
+	await _frames(3)
+	_check(made == misc.size() and _level._broken == broken_now + made, "bins, plants, posters, whiteboard, cooler, mug, mouse, papers all breakable (%d)" % made)
+	_check(_debris_count() > debris_before + 30, "and they leave debris (%d new pieces)" % (_debris_count() - debris_before))
 
 	# --- pause menu
 	var pause: CanvasLayer = _level.get_node("PauseMenu")

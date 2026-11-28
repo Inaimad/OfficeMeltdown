@@ -12,6 +12,10 @@ Owner works on Windows and macOS. See README.md for layout and controls.
 - Run the smoke test before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn`
   (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). It must print `RESULT: ALL PASSED`.
   `tests/gallery.tscn` renders close-ups of every prop and both weapons (useful for visual checks).
+- **Game rule: practically everything can be destroyed.** Any new decor/prop must be a `Destructible`
+  (add a `Kind` + a parts function in `scripts/props/destructible.gd`), a `Desk`, or a `GlassPane` — not a
+  static decoration. Only the room shell (floor, ceiling, walls, pillars) is indestructible for now.
+  Destroyed things leave permanent debris; gas clouds (powder/smoke) are the only effects that fade.
 - Don't put model identifiers in commits/PRs.
 
 ## Environment recipe (cloud/Linux)
@@ -30,3 +34,8 @@ Owner works on Windows and macOS. See README.md for layout and controls.
 - Props are frozen `RigidBody3D`s (act static) so they can be released when the desk under them collapses.
 - Debris (`Debris`) is intentionally permanent: it sleeps where it lands. Do not add despawn timers.
 - A `.tscn` root node type must match its script's `extends`.
+- **Particles: set the emitter's position BEFORE `add_child`** (see `Fx._emitter`). Setting `global_position`
+  afterwards made the first burst spawn at the world origin — sparks appeared mid-map instead of at the hit.
+- Sounds are synthesised in `Sfx`. Quake's real sounds can't be shipped (id Software's copyright, and this is for Steam);
+  drop your own file at `res://assets/audio/jump.ogg|wav|mp3` and `Sfx.jump()` uses it instead of the synthesised grunt.
+- Smoke-test tip: freed nodes can't be passed to typed (`Node`) parameters — keep helper params untyped.

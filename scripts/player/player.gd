@@ -9,6 +9,16 @@ extends CharacterBody3D
 @export var air_accel := 12.0
 @export var mouse_sensitivity := 0.0022
 
+const STRIDE := 2.1  # metres per footstep
+const LAND_SPEED := 4.5  # fall speed above which landing makes a thud
+
+var step_count := 0  # for tests / stats
+var jump_count := 0
+
+var _stride := STRIDE * 0.6
+var _was_on_floor := true
+var _fall_speed := 0.0
+
 @onready var head: Node3D = $Head
 
 
@@ -32,7 +42,27 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		if Input.is_action_pressed("jump"):
 			velocity.y = jump_velocity
+			jump_count += 1
+			Sfx.play_2d(self, Sfx.jump(), -3.0)
 	else:
 		velocity.y -= gravity * delta
 
+	_fall_speed = minf(velocity.y, 0.0)
 	move_and_slide()
+	_footsteps(delta)
+
+
+func _footsteps(delta: float) -> void:
+	var on_floor := is_on_floor()
+	if on_floor and not _was_on_floor and _fall_speed < -LAND_SPEED:
+		Sfx.play_2d(self, Sfx.land(), -4.0)
+	_was_on_floor = on_floor
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if on_floor and speed > 1.5:
+		_stride += speed * delta
+		if _stride >= STRIDE:
+			_stride -= STRIDE
+			step_count += 1
+			Sfx.play_2d(self, Sfx.step(step_count), -9.0)
+	else:
+		_stride = maxf(_stride, STRIDE * 0.6)  # the first step lands soon after you start moving
