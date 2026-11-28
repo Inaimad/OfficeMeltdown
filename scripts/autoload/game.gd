@@ -32,6 +32,8 @@ func _register_inputs() -> void:
 	_key("move_left", [KEY_A, KEY_LEFT])
 	_key("move_right", [KEY_D, KEY_RIGHT])
 	_key("jump", [KEY_SPACE])
+	_key("weapon_1", [KEY_1, KEY_KP_1])
+	_key("weapon_2", [KEY_2, KEY_KP_2])
 	_key("pause", [KEY_ESCAPE])
 	_mouse("fire", MOUSE_BUTTON_LEFT)
 

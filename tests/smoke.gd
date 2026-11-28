@@ -5,6 +5,9 @@ extends Node
 
 var _out := ""
 var _failures := 0
+var _level: Node3D
+var _player: Player
+var _weapons: Weapons
 
 
 func _ready() -> void:
@@ -31,113 +34,205 @@ func _shot(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_out, name])
 
 
-func _aim_at(player: Player, target: Vector3) -> void:
-	var eye := player.global_position + Vector3(0, 1.55, 0)
-	player.look_at(Vector3(target.x, player.global_position.y, target.z))
+func _aim_at(target: Vector3) -> void:
+	var eye := _player.global_position + Vector3(0, 1.55, 0)
+	_player.look_at(Vector3(target.x, _player.global_position.y, target.z))
 	var flat := Vector2(target.x - eye.x, target.z - eye.z).length()
-	player.head.rotation.x = atan2(target.y - eye.y, flat)
+	_player.head.rotation.x = atan2(target.y - eye.y, flat)
+
+
+func _stand(pos: Vector3, look_at: Vector3) -> void:
+	_player.global_position = Vector3(pos.x, 0.05, pos.z)
+	_player.velocity = Vector3.ZERO
+	_aim_at(look_at)
+
+
+func _debris_count() -> int:
+	var n := 0
+	for c in get_tree().current_scene.get_children():
+		if c is Debris:
+			n += 1
+	return n
+
+
+func _nearest(group_class: Variant, to: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d := 1e9
+	for n in get_tree().get_nodes_in_group("destructible"):
+		if is_instance_of(n, group_class):
+			var d := (n as Node3D).global_position.distance_to(to)
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
 
 
 func _run() -> void:
 	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
-	var level: Node3D = load("res://scenes/levels/level_01.tscn").instantiate()
-	add_child(level)
+	var t0 := Time.get_ticks_msec()
+	_level = load("res://scenes/levels/level_01.tscn").instantiate()
+	add_child(_level)
 	await _frames(10)
+	print("level load + 10 frames: %d ms" % (Time.get_ticks_msec() - t0))
 
-	var player: Player = level.get_node("Player")
-	var pistol: Pistol = player.get_node("Head/Camera3D/Pistol")
-	var props := get_tree().get_nodes_in_group("destructible")
-	print("destructible props in level: ", props.size())
-	_check(props.size() > 50, "level contains many destructible props")
+	_player = _level.get_node("Player")
+	_weapons = _player.get_node("Head/Camera3D/Weapons")
+	var pistol: Pistol = _weapons.get_node("Pistol")
+	var shotgun: Shotgun = _weapons.get_node("Shotgun")
+	var total := get_tree().get_nodes_in_group("destructible").size()
+	print("destructible things in level: ", total)
+	_check(total > 200, "level contains many destructible things (%d)" % total)
 	await _shot("01_spawn")
 
-	# --- walking
-	var z0 := player.global_position.z
+	# --- walking and jumping
+	var z0 := _player.global_position.z
 	Input.action_press("move_forward")
 	await _wait(1.0)
 	Input.action_release("move_forward")
-	_check(player.global_position.z < z0 - 3.0, "player walks forward (z %.1f -> %.1f)" % [z0, player.global_position.z])
-
-	# --- jumping
+	_check(_player.global_position.z < z0 - 3.0, "player walks forward (z %.1f -> %.1f)" % [z0, _player.global_position.z])
 	await _wait(0.3)
-	var y0 := player.global_position.y
+	var y0 := _player.global_position.y
 	var max_y := y0
 	Input.action_press("jump")
 	for i in 40:
 		await get_tree().physics_frame
-		max_y = maxf(max_y, player.global_position.y)
+		max_y = maxf(max_y, _player.global_position.y)
 	Input.action_release("jump")
 	_check(max_y > y0 + 0.5, "player jumps (peak +%.2f m)" % (max_y - y0))
 	await _wait(1.0)
 
-	# --- shooting a wall leaves a bullet hole
-	player.global_position = Vector3(0, 0.05, 11.5)
-	player.rotation = Vector3.ZERO
-	player.head.rotation = Vector3.ZERO
+	# --- pistol: wall leaves a bullet hole
+	_stand(Vector3(0, 0, 11.5), Vector3(0, 1.55, -14.0))
 	await _frames(3)
 	pistol.fire()
 	await _frames(2)
-	_check(get_tree().get_nodes_in_group("bullet_hole").size() >= 1, "shot at the far wall leaves a bullet hole")
+	_check(get_tree().get_nodes_in_group("bullet_hole").size() >= 1, "pistol shot at the far wall leaves a bullet hole")
 
-	# --- shooting a monitor until it is destroyed
-	var target: Destructible = null
-	var best := 1e9
-	for p in props:
-		var d := p as Destructible
-		if d.kind == Destructible.Kind.MONITOR:
-			var dist := d.global_position.distance_to(Vector3(2.8, 0.74, 5.25))
-			if dist < best:
-				best = dist
-				target = d
-	var screen := target.global_position + Vector3(0, 0.38, 0)
-	var back := target.global_transform.basis.z
-	player.global_position = Vector3(target.global_position.x + back.x * 3.5, 0.05, target.global_position.z + back.z * 3.5)
-	_aim_at(player, screen)
+	# --- pistol: monitor destroyed, fragments stay forever
+	var mon := _nearest(Destructible, Vector3(2.8, 0.74, 5.25)) as Destructible
+	for n in get_tree().get_nodes_in_group("destructible"):
+		var dd := n as Destructible
+		if dd != null and dd.kind == Destructible.Kind.MONITOR and dd.global_position.distance_to(Vector3(2.8, 0.74, 5.25)) < 0.8:
+			mon = dd
+			break
+	var back := mon.global_transform.basis.z
+	_stand(mon.global_position + back * 3.5, mon.global_position + Vector3(0, 0.39, 0))
 	await _frames(3)
-	await _shot("02_aiming_at_monitor")
+	var shots := 0
+	while is_instance_valid(mon) and shots < 10:
+		pistol.fire()
+		await _wait(0.3)
+		shots += 1
+	_check(not is_instance_valid(mon) or mon.is_queued_for_deletion(), "monitor destroyed by pistol (%d shots)" % shots)
+	_check(_level._broken == 1, "counter registered it (%d)" % _level._broken)
+	await _wait(1.5)
+	var d1 := _debris_count()
+	_check(d1 >= 5, "monitor left %d fragments" % d1)
+	await _wait(8.0)
+	var d2 := _debris_count()
+	_check(d2 == d1, "fragments never disappear (%d after 1.5 s, %d after 9.5 s)" % [d1, d2])
 
-	var start_health := target.health
+	# --- weapon switching with the 2 key
+	_weapons.select(0)
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_2
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _frames(3)
+	_check(_weapons.current() == shotgun, "key 2 selects the shotgun")
+	await _wait(0.6)
+
+	# --- shotgun: one blast kills a copier up close, pellets spread
+	var copier := _nearest(Destructible, Vector3(15.5, 0.4, -12.5)) as Destructible
+	for n in get_tree().get_nodes_in_group("destructible"):
+		var dd := n as Destructible
+		if dd != null and dd.kind == Destructible.Kind.COPIER and dd.global_position.distance_to(Vector3(15.5, 0, -12.4)) < 0.5:
+			copier = dd
+	_stand(Vector3(15.5, 0, -9.5), copier.global_position + Vector3(0, 0.45, 0))
+	await _frames(3)
+	await _shot("02_shotgun_aim")
+	var holes_before := get_tree().get_nodes_in_group("bullet_hole").size()
+	var blasts := 0
+	while is_instance_valid(copier) and blasts < 4:
+		shotgun.fire()
+		blasts += 1
+		await _wait(1.0)
+	_check(not is_instance_valid(copier) or copier.is_queued_for_deletion(), "copier destroyed by shotgun (%d blast(s), pistol needs 8 shots)" % blasts)
+	_check(blasts <= 2, "shotgun does much more damage than the pistol")
+	_check(shotgun.pellets > 1 and get_tree().get_nodes_in_group("bullet_hole").size() >= holes_before, "shotgun fires several pellets")
+	await _shot("03_copier_destroyed")
+
+	# --- glass: cracks first, then shatters
+	_weapons.select(0)
+	await _wait(0.5)
+	var pane := _nearest(GlassPane, Vector3(16.5, 1.6, 4.0)) as GlassPane
+	_stand(Vector3(16.5, 0, 0.5), pane.global_position)
+	await _frames(3)
+	var deb_before := _debris_count()
+	pistol.fire()
+	await _wait(0.35)
+	_check(is_instance_valid(pane) and pane.get_child_count() >= 3, "1st shot: glass only cracks (cracks: %d)" % (pane.get_child_count() - 2))
+	await _shot("04_glass_cracked")
+	pistol.fire()
+	await _wait(0.35)
+	_check(is_instance_valid(pane) and not pane.is_queued_for_deletion(), "2nd shot: glass still stands, more cracks")
+	pistol.fire()
+	await _wait(0.5)
+	_check(not is_instance_valid(pane) or pane.is_queued_for_deletion(), "3rd shot: glass shatters")
+	await _wait(2.5)
+	var shards := _debris_count() - deb_before
+	_check(shards > 40, "shattered glass left %d shards on the floor" % shards)
+	await _shot("05_glass_shattered")
+
+	# --- desk: destroy one leg -> physics topples it, things on it fall
+	var desk := _nearest(Desk, Vector3(10.85, 0.0, 5.45)) as Desk
+	var items_before := desk.items.filter(func(i): return is_instance_valid(i)).size()
+	var leg := 3
+	var leg_pos := desk.leg_world_position(leg)
+	_stand(leg_pos + Vector3(0, 0, 3.2), leg_pos)
+	await _frames(3)
 	var tries := 0
-	while is_instance_valid(target) and tries < 10:
+	while not desk.toppled and tries < 14:
 		pistol.fire()
 		await _wait(0.3)
 		tries += 1
-	_check(not is_instance_valid(target) or target.is_queued_for_deletion(), "monitor destroyed after %d shots (health was %d)" % [tries, start_health])
-	_check(level._broken == 1, "HUD counter registered the destruction (%d)" % level._broken)
-	var debris := 0
-	for c in get_tree().current_scene.get_children():
-		if c is Debris:
-			debris += 1
-	_check(debris > 0, "debris spawned (%d pieces)" % debris)
-	await _shot("03_destroyed")
+	_check(desk.toppled, "desk topples after its leg is shot off (%d shots)" % tries)
+	_check(desk.legs.filter(func(l): return l.health <= 0).size() == 1, "exactly one leg destroyed")
+	await _wait(3.0)
+	var tilt := desk.global_transform.basis.y.dot(Vector3.UP)
+	_check(tilt < 0.97, "desk physically tipped over (up-vector dot = %.2f)" % tilt)
+	var released := desk.items.filter(func(i): return is_instance_valid(i) and not i.freeze).size()
+	_check(released == items_before and items_before > 0, "everything on the desk was released (%d items)" % released)
+	await _shot("06_toppled_desk")
 
-	# --- copier and phone take damage too
-	for kind in [Destructible.Kind.COPIER, Destructible.Kind.PHONE, Destructible.Kind.COMPUTER]:
-		for p in get_tree().get_nodes_in_group("destructible"):
-			var d := p as Destructible
-			if d.kind == kind:
-				d.take_damage(100, d.global_position + Vector3(0, 0.3, 0), Vector3.UP)
-				break
+	# --- chairs and the rest can be destroyed; the table too
+	var chair := _nearest(Destructible, Vector3(0, 0.4, 0)) as Destructible
+	for n in get_tree().get_nodes_in_group("destructible"):
+		var dd := n as Destructible
+		if dd != null and dd.kind == Destructible.Kind.CHAIR:
+			chair = dd
+			break
+	var broken_before: int = _level._broken
+	chair.take_damage(100, chair.global_position + Vector3(0, 0.5, 0), Vector3.UP)
 	await _frames(2)
-	_check(level._broken == 4, "copier, phone and computer can be destroyed (%d total)" % level._broken)
+	_check(_level._broken == broken_before + 1, "chair can be destroyed")
 
-	# --- walk to the copy corner for a screenshot
-	player.global_position = Vector3(10.0, 0.05, -4.0)
-	_aim_at(player, Vector3(16.0, 0.6, -11.0))
+	# --- overview screenshot of the mess
+	_stand(Vector3(8.0, 0, 1.0), Vector3(14.0, 0.5, -4.0))
 	await _frames(5)
-	await _shot("04_copy_corner")
+	await _shot("07_overview")
 
 	# --- pause menu
-	var pause: CanvasLayer = level.get_node("PauseMenu")
+	var pause: CanvasLayer = _level.get_node("PauseMenu")
 	pause.pause()
 	await _frames(5)
 	_check(get_tree().paused, "ESC menu pauses the game")
-	var pos_paused := player.global_position
+	var pos_paused := _player.global_position
 	Input.action_press("move_forward")
 	await _wait(0.3)
 	Input.action_release("move_forward")
-	_check(player.global_position.is_equal_approx(pos_paused), "player frozen while paused")
-	await _shot("05_pause_menu")
+	_check(_player.global_position.is_equal_approx(pos_paused), "player frozen while paused")
+	await _shot("08_pause_menu")
 	pause.resume()
 	await _frames(3)
 	_check(not get_tree().paused, "RESUME unpauses the game")

@@ -1,5 +1,5 @@
 class_name Build
-## Tiny helpers for assembling the level out of boxes.
+## Helpers for assembling the level out of detailed parts (see Shapes).
 
 
 ## A static body (group "world": bullets leave holes on it) at a position.
@@ -12,13 +12,11 @@ static func body(parent: Node, pos: Vector3, rot_y := 0.0) -> StaticBody3D:
 	return b
 
 
-## Adds a box mesh (and optionally a matching collision box) to a node.
-static func part(node: Node3D, pos: Vector3, size: Vector3, mat: Material, collide := true, rot_y := 0.0) -> MeshInstance3D:
+## Adds one box (rounded when radius > 0) with optional collision to a node.
+static func part(node: Node3D, pos: Vector3, size: Vector3, mat: Material, collide := true, rot_y := 0.0, radius := 0.012) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	bm.material = mat
-	mi.mesh = bm
+	mi.mesh = Shapes.rbox(size, radius)
+	mi.material_override = mat
 	mi.position = pos
 	mi.rotation.y = rot_y
 	node.add_child(mi)
@@ -33,11 +31,41 @@ static func part(node: Node3D, pos: Vector3, size: Vector3, mat: Material, colli
 	return mi
 
 
-## One solid box = one static body.
+## One flat box (walls, floor, ceiling): one static body, no bevel.
 static func box(parent: Node, center: Vector3, size: Vector3, mat: Material, collide := true) -> Node3D:
 	if collide:
 		var b := body(parent, center)
-		part(b, Vector3.ZERO, size, mat)
+		part(b, Vector3.ZERO, size, mat, true, 0.0, 0.0)
 		return b
-	var mi := part(parent as Node3D, center, size, mat, false)
+	return part(parent as Node3D, center, size, mat, false, 0.0, 0.0)
+
+
+## Merges parts into ONE mesh instance (cheap to draw). Parts flagged `col` also become collision
+## shapes of a static body (group "world"). Pass collide=false for purely visual decor.
+static func compound(parent: Node, pos: Vector3, parts: Array, rot_y := 0.0, collide := true) -> Node3D:
+	var root: Node3D
+	if collide:
+		root = body(parent, pos, rot_y)
+	else:
+		root = Node3D.new()
+		root.position = pos
+		root.rotation.y = rot_y
+		parent.add_child(root)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Shapes.merge(parts)
+	root.add_child(mi)
+	if collide:
+		for c in Shapes.colliders(parts):
+			var cs := CollisionShape3D.new()
+			cs.shape = c.shape
+			cs.transform = c.xf
+			root.add_child(cs)
+	return root
+
+
+## Visual-only merged model (e.g. a weapon viewmodel).
+static func model(parent: Node3D, parts: Array) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Shapes.merge(parts)
+	parent.add_child(mi)
 	return mi

@@ -8,6 +8,22 @@ static func shot() -> AudioStreamWAV:
 	return _cached("shot", 0.25, 22.0, 90.0, 0.7)
 
 
+static func shotgun() -> AudioStreamWAV:
+	return _cached("shotgun", 0.5, 11.0, 55.0, 0.8)
+
+
+static func pump() -> AudioStreamWAV:
+	return _cached("pump", 0.07, 70.0, 260.0, 0.45)
+
+
+static func glass_crack() -> AudioStreamWAV:
+	return _cached("glass_crack", 0.09, 40.0, 2300.0, 0.4)
+
+
+static func glass_break() -> AudioStreamWAV:
+	return _cached("glass_break", 0.7, 6.0, 3200.0, 0.75)
+
+
 static func hit() -> AudioStreamWAV:
 	return _cached("hit", 0.07, 60.0, 600.0, 0.6)
 

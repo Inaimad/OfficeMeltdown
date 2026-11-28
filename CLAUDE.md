@@ -1,0 +1,32 @@
+# Office Meltdown — working notes for Claude
+
+Godot 4.4.1 project (GDScript, Compatibility renderer). Doom II style 3D shooter set in an open-space office.
+Owner works on Windows and macOS. See README.md for layout and controls.
+
+## Rules
+
+- **ALWAYS ship a fresh Windows build with every change.** The owner plays by downloading
+  `dist/OfficeMeltdown-windows.zip` (contains `OfficeMeltdown.exe`, single file) — they do not build locally.
+  After any gameplay/content change: run the smoke test, run `tools/export_windows.sh`, and commit the
+  updated `dist/OfficeMeltdown-windows.zip` together with the code, then push.
+- Run the smoke test before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn`
+  (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). It must print `RESULT: ALL PASSED`.
+  `tests/gallery.tscn` renders close-ups of every prop and both weapons (useful for visual checks).
+- Don't put model identifiers in commits/PRs.
+
+## Environment recipe (cloud/Linux)
+
+- Godot: https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+- Export templates: the `Godot_v4.4.1-stable_export_templates.tpz` from the same release, unzipped, `templates/*`
+  copied to `~/.local/share/godot/export_templates/4.4.1.stable/`.
+- First run after a fresh checkout: `godot --headless --path . --import`.
+
+## Gotchas learned the hard way
+
+- `SurfaceTool.append_from` silently drops NON-indexed meshes when merged with indexed ones: every generated
+  mesh (see `Shapes._build_rbox`) must call `st.index()`.
+- GodotPhysics: **cylinder-vs-box contacts against the big floor give phantom contacts** that pin rigid bodies
+  (a desk would not tip over). Use `BoxShape3D` for anything that moves (see Desk legs). Only static fat columns use cylinders.
+- Props are frozen `RigidBody3D`s (act static) so they can be released when the desk under them collapses.
+- Debris (`Debris`) is intentionally permanent: it sleeps where it lands. Do not add despawn timers.
+- A `.tscn` root node type must match its script's `extends`.

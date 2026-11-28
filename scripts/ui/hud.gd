@@ -13,6 +13,7 @@ class Crosshair extends Control:
 var _counter: Label
 var _fps: Label
 var _hint: Label
+var _weapon: Label
 
 
 func _ready() -> void:
@@ -34,7 +35,11 @@ func _ready() -> void:
 	root.add_child(_fps)
 	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 
-	_hint = Ui.label("WASD - MOVE    SPACE - JUMP    MOUSE - AIM    LMB - SHOOT    ESC - MENU", 18)
+	_weapon = Ui.label("", 28, Ui.COLOR_ACCENT)
+	root.add_child(_weapon)
+	_weapon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
+
+	_hint = Ui.label("WASD - MOVE   SPACE - JUMP   LMB - SHOOT   1 / 2 - WEAPON   ESC - MENU", 18)
 	root.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
 	var tw := create_tween()
@@ -44,6 +49,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
+
+
+func set_weapon(weapon_name: String) -> void:
+	_weapon.text = weapon_name
 
 
 func set_progress(destroyed: int, total: int) -> void:

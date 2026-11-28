@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.1).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.2).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -25,14 +25,20 @@ First launch imports assets (a few seconds). That's it.
 | W A S D / arrows | move |
 | Mouse | look |
 | Space | jump |
-| Left mouse | shoot (hold to keep firing) |
+| Left mouse | shoot (pistol: hold to keep firing; shotgun: one blast per click, pump action) |
+| 1 / 2 / mouse wheel | pistol / shotgun |
 | Esc | pause menu (RESUME / QUIT) |
 
-## What's in v0.1
+## What's in v0.2
 
 - ASCII-art intro → main menu (PLAY / QUIT) → Level 1
-- Level 1: one open-space office — desk pods, partitions, pillars, a glass meeting room, a copier corner
-- No enemies yet; walk, jump, shoot. Monitors, PCs, phones and copiers can be shot to pieces
+- Level 1: one open-space office — 48 workstations, partitions, round pillars, glass meeting room, copier corner,
+  plants, bins, water cooler, windows, clock, posters. Detailed models (bevelled edges, cylinders, keyboards with keys, ...)
+- No enemies yet; walk, jump, shoot
+- **Weapons:** pistol (key 1) and pump-action shotgun (key 2): 8 pellets, much more damage, pump animation
+- **Everything breakable, nothing vanishes:** monitors, PCs, phones, copiers, chairs break into pieces that stay on the floor forever
+- **Glass:** shots 1–2 leave spider-web cracks, then the pane shatters into shards
+- **Desks are hard, but have four legs:** shoot one leg off and the desk tips over (real physics); everything on it falls off
 - ESC freezes and greys out the game; QUIT exits
 
 ## Project layout
@@ -46,13 +52,18 @@ scenes/
 scripts/
   autoload/game.gd         input map, scene switching, quit
   player/player.gd         movement + mouse look
-  weapons/pistol.gd        hitscan weapon, viewmodel, muzzle flash
-  props/destructible.gd    monitor / computer / phone / copier (health, debris)
-  props/debris.gd
+  weapons/weapon.gd        base class: hitscan, pellets, recoil
+  weapons/pistol.gd  shotgun.gd  weapon_holder.gd (1/2 switching)
+  props/destructible.gd    monitor / computer / phone / copier / chair (health, debris)
+  props/desk.gd            desk with breakable legs, tips over
+  props/glass_pane.gd      cracks, then shatters
+  props/debris.gd          permanent fragments
   level/level_01.gd        builds the office from boxes
   ui/                      intro, main menu, HUD, pause menu, ASCII logo, UI helpers
-  util/                    Mats (procedural materials), Build (box helpers), Fx, Sfx (synth sounds)
-tests/smoke.tscn           automated gameplay smoke test (see below)
+  util/                    Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
+tests/smoke.tscn           automated gameplay smoke test (see below); gallery.tscn = model close-ups
+tools/export_windows.sh    builds dist/OfficeMeltdown-windows.zip
+dist/                      prebuilt Windows build
 assets/fonts/              DejaVu Sans Mono Bold (free licence, see DejaVu-LICENSE.txt)
 export_presets.cfg         Windows / macOS / Linux export presets
 ```
