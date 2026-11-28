@@ -1,0 +1,11 @@
+# Godot
+.godot/
+*.translation
+export_credentials.cfg
+# Builds
+build/
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

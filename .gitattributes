@@ -1,0 +1,9 @@
+# Keep LF line endings on Windows and macOS so diffs stay clean.
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.otf binary
+*.ogg binary
+*.wav binary
+*.glb binary
+*.import text eol=lf
