@@ -8,6 +8,11 @@ and Steam is supported through [GodotSteam](https://godotsteam.com/).
 
 ## Run it
 
+**Windows, no Godot needed:** download `dist/OfficeMeltdown-windows.zip`, unzip, double-click `OfficeMeltdown.exe`
+(unsigned build: Windows SmartScreen may warn — *More info → Run anyway*).
+
+**With Godot (to edit the game):**
+
 1. Download Godot **4.4.1 (standard, not .NET)** from <https://godotengine.org/download> — Windows and macOS builds are a single file, no installer.
 2. Open Godot → **Import** → select `project.godot` → **Run** (F5).
 
