@@ -57,7 +57,15 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	var w := _weapons.current()
+	_hud.set_ammo(w.ammo_text(), w.mag_size > 0 and w.ammo <= 0 and not w.reloading)
 	_hud.set_crosshair(_weapons.crosshair_radius(get_viewport().get_visible_rect().size.y), _weapons.aim_amount)
+
+
+func _on_chair_destroyed(_chair: Node, person_id: int) -> void:
+	var who := instance_from_id(person_id) as Person  # null if they were gibbed meanwhile
+	if who != null and not who.dead:
+		who.knock_down()
 
 
 func _on_killed(_who: Node) -> void:
@@ -355,7 +363,7 @@ func _build_people() -> void:
 		var pos: Vector3 = seat.pos + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.03)
 		var who := _person(seat.parent, kind, Person.Mode.SIT, seat.pose, pos, yaw + PI, rng)
 		var chair: Destructible = seat.chair
-		chair.destroyed.connect(func(_c): if is_instance_valid(who): who.knock_down())
+		chair.destroyed.connect(_on_chair_destroyed.bind(who.get_instance_id()))
 	# by the copiers, at the water cooler, at the whiteboard, chatting in an aisle
 	_person(_office, "business", Person.Mode.STAND, "copier", Vector3(14.85, 0, -12.35), PI, rng)
 	_person(_office, "programmer", Person.Mode.STAND, "copier", Vector3(17.45, 0, -12.35), PI + 0.2, rng)

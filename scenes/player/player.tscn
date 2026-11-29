@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/weapons/weapon_holder.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/weapons/pistol.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/weapons/shotgun.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/weapons/grenade.gd" id="5"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.35
@@ -35,3 +36,6 @@ script = ExtResource("3")
 
 [node name="Shotgun" type="Node3D" parent="Head/Camera3D/Weapons"]
 script = ExtResource("4")
+
+[node name="Grenade" type="Node3D" parent="Head/Camera3D/Weapons"]
+script = ExtResource("5")

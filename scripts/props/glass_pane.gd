@@ -45,6 +45,17 @@ func take_damage(amount: int, hit_pos: Vector3, hit_normal: Vector3) -> void:
 		queue_free()
 
 
+## A grenade went off nearby: the pane bursts outward.
+func blast(origin: Vector3, _power: float) -> void:
+	if health <= 0:
+		return
+	var toward := (origin - global_position)
+	var n := global_transform.basis.z
+	if toward.dot(n) < 0.0:
+		n = -n
+	take_damage(health + 99, global_position, n)
+
+
 func _setup() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Shapes.box(Vector3(width, height, 0.04))

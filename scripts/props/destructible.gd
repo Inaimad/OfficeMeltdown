@@ -40,6 +40,7 @@ var health := 1
 
 var _max_health := 1
 var _damaged := false
+var _blast_k := 1.0  # fragments fly faster when a grenade did it
 var _tpl: Dictionary
 var _visual: MeshInstance3D
 
@@ -85,6 +86,14 @@ func take_damage(amount: int, hit_pos: Vector3, _hit_normal: Vector3) -> void:
 		_on_break(level, hit_pos)
 		destroyed.emit(self)
 		queue_free()
+
+
+## A grenade went off nearby: destroyed on the spot, fragments flung outward.
+func blast(origin: Vector3, power: float) -> void:
+	if health <= 0:
+		return
+	_blast_k = 2.0 + 3.0 * power
+	take_damage(health + 99, origin, Vector3.UP)
 
 
 func _jolt() -> void:
@@ -150,7 +159,7 @@ func _shatter(hit_pos: Vector3) -> void:
 			continue
 		var xf: Transform3D = global_transform * p.xf
 		var away := (xf.origin - hit_pos).normalized()
-		var vel := away * randf_range(1.0, 3.0) + Vector3(0, randf_range(1.0, 3.0), 0) + linear_velocity
+		var vel := (away * randf_range(1.0, 3.0) + Vector3(0, randf_range(1.0, 3.0), 0)) * _blast_k + linear_velocity
 		var spin := Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
 		Debris.spawn(level, xf, p.mesh, p.get("dead", p.mat), vel, spin)
 	# tiny parts (buttons, keys...) become a few loose bits

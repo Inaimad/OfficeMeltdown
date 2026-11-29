@@ -10,6 +10,7 @@ const AIM_SPEED := 7.0  # aim_amount units per second (about 0.15 s to go up)
 
 var aim_amount := 0.0  # 0 = hip, 1 = fully aimed
 var force_aim := false  # tests / debugging
+var infinite_ammo := false  # tests / debugging
 
 var _weapons: Array[Weapon] = []
 var _index := 0
@@ -53,6 +54,8 @@ func select(i: int) -> void:
 	if _weapons.is_empty():
 		return
 	i = wrapi(i, 0, _weapons.size())
+	if _weapons[_index] != null:
+		_weapons[_index].cancel_reload()
 	_index = i
 	for k in _weapons.size():
 		_weapons[k].active = (k == i)
@@ -66,6 +69,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		select(0)
 	elif event.is_action_pressed("weapon_2"):
 		select(1)
+	elif event.is_action_pressed("weapon_0") and _weapons.size() > 2:
+		select(2)
+	elif event.is_action_pressed("reload"):
+		current().start_reload()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			select(_index - 1)

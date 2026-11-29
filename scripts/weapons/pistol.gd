@@ -24,6 +24,10 @@ func _init() -> void:
 	rest_pos = Vector3(0.10, -0.075, -0.30)
 	ads_pos = Vector3(0.0, -SIGHT_HEIGHT, -0.28)  # rear and front sight line up with the screen centre
 	ads_fov_factor = 0.82
+	mag_size = 17  # a 9 mm Glock 17 magazine
+	start_reserve = 85  # five spare magazines
+	reload_time = 1.9
+	reload_rot = Vector3(0.3, 0.0, -0.55)
 
 
 func _build_model() -> void:
@@ -119,6 +123,18 @@ func _build_model() -> void:
 	light.omni_range = 6.0
 	_flash.add_child(light)
 	add_child(_flash)
+
+
+func _on_reload_start() -> void:
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_callback(func(): Sfx.play_2d(self, Sfx.mag_out(), -4.0))
+	tw.tween_interval(0.75)
+	tw.tween_callback(func(): Sfx.play_2d(self, Sfx.mag_in(), -3.0))
+
+
+func _on_reload_end() -> void:
+	Sfx.play_2d(self, Sfx.slide(), -4.0)
 
 
 func _on_fire() -> void:

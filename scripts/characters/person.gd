@@ -46,7 +46,9 @@ var _path_dir := 1
 var _walk_k := 0.0
 var _gait := 0.0
 var _player: Node3D
-var _physics_ready := false
+var _missing := {}  # severed parts
+var _stumps: Array[Dictionary] = []  # blood fountains {node, parent}
+var _bleed := 0.0  # health lost per second after losing a limb
 
 
 static func create(p_look: Dictionary, p_mode: Mode, p_pose: String) -> Person:
@@ -98,6 +100,7 @@ func _build() -> void:
 		var hb := PersonHitbox.new()
 		hb.person = self
 		hb.zone = ZONES[key]
+		hb.part = key
 		hb.collision_layer = 1
 		hb.collision_mask = 0
 		var cs := CollisionShape3D.new()
@@ -136,6 +139,11 @@ func _process(delta: float) -> void:
 	_t += delta
 	_flinch = move_toward(_flinch, 0.0, delta * 3.0)
 	_grunt_cd -= delta
+	if _bleed > 0.0:  # losing blood from a missing limb
+		health -= _bleed * delta
+		if health <= 0.0:
+			_die(Vector3.ZERO, global_position + Vector3(0, 1.0, 0))
+			return
 	if mode == Mode.WALK:
 		_walk(delta)
 	_apply_pose(delta)
@@ -143,7 +151,9 @@ func _process(delta: float) -> void:
 
 
 func _rot(key: String, x: float, y := 0.0, z := 0.0) -> void:
-	(_pivots[key] as Node3D).rotation = Vector3(x, y, z)
+	var n = _pivots.get(key)  # untyped: a severed arm's pivot is a freed instance
+	if n != null and is_instance_valid(n):
+		(n as Node3D).rotation = Vector3(x, y, z)
 
 
 func _apply_pose(_delta: float) -> void:
@@ -255,26 +265,129 @@ func _track_player(delta: float) -> void:
 
 # --- damage -------------------------------------------------------------------------------------
 
-func hit(zone: String, amount: float, pos: Vector3, normal: Vector3) -> void:
+## part = which body part was hit. A headshot kills at once; dismember = a shotgun blast tears the part off.
+func hit(part: String, amount: float, pos: Vector3, normal: Vector3, dir := Vector3.ZERO, dismember := false) -> void:
 	if dead:
 		return
+	var zone: String = ZONES[part]
 	var level := get_tree().current_scene
-	health -= amount * DMG_SCALE * ZONE_MULT[zone]
 	Fx.blood(level, pos, normal)
 	_flinch = 1.0
 	if _grunt_cd <= 0.0:
 		_grunt_cd = 0.45
-		Sfx.play_3d(level, Sfx.grunt(), pos, -3.0, (1.45 if look.female else 0.85) * randf_range(0.92, 1.08))
-	if health <= 0.0:
+		Sfx.play_3d(level, Sfx.grunt(), pos, -3.0, _voice() * randf_range(0.92, 1.08))
+	if dismember:
+		Sfx.play_3d(level, Sfx.splat(), pos, 0.0, randf_range(0.8, 1.2))
+		_dismember(part, pos, dir)
+		return
+	health -= amount * DMG_SCALE * ZONE_MULT[zone]
+	if zone == "head" or health <= 0.0:
 		_die(-normal * 3.0, pos)
 
 
-func _die(push: Vector3, pos: Vector3) -> void:
+func _voice() -> float:
+	return 1.45 if look.female else 0.85
+
+
+## The shotgun tears off whatever it hits, with blood spurting from the stump.
+func _dismember(part: String, pos: Vector3, dir: Vector3) -> void:
+	var push := dir.normalized() * 5.0 + Vector3.UP * 2.0
+	match ZONES[part]:
+		"head":
+			_decapitate(pos, push)
+		"arm":
+			_sever_arm(part, push)
+		"leg":  # a leg gone: down they go
+			var parent_key: String = PARENTS[part]
+			_add_stump(parent_key, part)
+			_die(push, pos, [part])
+		_:  # torso / hips: cut in half at the waist
+			_add_stump_at("hips", (_pivots.torso as Node3D).position, Vector3.UP)
+			_add_stump_at("torso", Vector3.ZERO, Vector3.DOWN)
+			_die(push, pos, ["torso"])
+
+
+## The head comes off, red mist where it was and a fountain from the neck.
+func _decapitate(pos: Vector3, push: Vector3) -> void:
+	var level := get_tree().current_scene
+	var head: Node3D = _pivots.head
+	Fx.red_mist(level, head.global_position + Vector3(0, 0.1 * look.height, 0), 1.0)
+	_add_stump("torso", "head", 8.0)
+	var bodies := _die(push, pos, ["head"])
+	if bodies.has("head"):
+		(bodies.head as RigidBody3D).linear_velocity = push * 1.4 + Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1))
+		(bodies.head as RigidBody3D).angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+
+
+## An arm (or just the forearm) falls off; the person stays up but bleeds.
+func _sever_arm(key: String, push: Vector3) -> void:
+	var level := get_tree().current_scene
+	var keys := Person._subtree(key)
+	_add_stump(PARENTS[key], key)
+	var bodies := {}
+	for k in keys:
+		bodies[k] = _make_body(k, level)
+	for k in keys:
+		if PARENTS.get(k, "") in bodies:
+			_pin(level, bodies[PARENTS[k]], bodies[k], (_pivots[k] as Node3D).global_position)
+	for k in keys:
+		_missing[k] = true
+	(_pivots[key] as Node3D).queue_free()
+	(bodies[key] as RigidBody3D).linear_velocity = push
+	(bodies[key] as RigidBody3D).angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+	Person._freeze_later(get_tree(), bodies.values())
+	_bleed += 6.0
+	health -= 8.0
+	if health <= 0.0:
+		_die(push, global_position + Vector3(0, 1.0, 0))
+
+
+## A grenade: every part flies off in a different direction.
+func gib(origin: Vector3) -> void:
+	if dead:
+		return
+	var level := get_tree().current_scene
+	var centre := global_position + Vector3(0, 1.0 * look.height, 0)
+	Fx.red_mist(level, centre, 1.6)
+	Sfx.play_3d(level, Sfx.splat(), centre, 3.0, 0.7)
+	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 0.9, Color(0.42, 0.03, 0.03, 0.85))
+	killed.emit(self)
+	var bodies := _ragdoll(Vector3.ZERO, PARENTS.keys())
+	for k in bodies:
+		var b: RigidBody3D = bodies[k]
+		var away := (b.global_position - origin)
+		away.y = 0.0
+		b.linear_velocity = away.normalized() * randf_range(4.0, 9.0) + Vector3(0, randf_range(2.5, 6.0), 0)
+		b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+
+
+static func _subtree(key: String) -> Array:
+	var out := [key]
+	for k in PARENTS:
+		if PARENTS[k] == key:
+			out.append_array(Person._subtree(k))
+	return out
+
+
+## Blood fountain at the point where `child` joined `parent` (pointing away from the body).
+func _add_stump(parent_key: String, child_key: String, seconds := 6.0) -> void:
+	var child: Node3D = _pivots[child_key]
+	var dir := child.transform.basis * (Vector3.UP if child_key == "head" else Vector3.DOWN)
+	_add_stump_at(parent_key, child.position, dir.normalized(), seconds)
+
+
+func _add_stump_at(parent_key: String, local_pos: Vector3, dir: Vector3, seconds := 6.0) -> void:
+	var parent: Node3D = _pivots[parent_key]
+	var em := Fx.fountain(parent, local_pos, dir, seconds)
+	_stumps.append({"node": em, "parent": parent_key})
+
+
+func _die(push: Vector3, pos: Vector3, cuts: Array = []) -> Dictionary:
 	var level := get_tree().current_scene
 	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 0.55, Color(0.42, 0.03, 0.03, 0.85))
-	Sfx.play_3d(level, Sfx.grunt(), pos, 0.0, (1.2 if look.female else 0.7))
+	Sfx.play_3d(level, Sfx.grunt(), pos, 0.0, _voice() * 0.8)
 	killed.emit(self)
-	_ragdoll(push)
+	return _ragdoll(push, cuts)
 
 
 ## Falls over without being hurt (e.g. the chair was shot out from under them).
@@ -284,48 +397,66 @@ func knock_down() -> void:
 	_ragdoll(Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)))
 
 
+func _make_body(key: String, level: Node) -> RigidBody3D:
+	var piv: Node3D = _pivots[key]
+	var box: Dictionary = _model.boxes[key]
+	var rb := RigidBody3D.new()
+	rb.collision_layer = 2
+	rb.collision_mask = 1
+	rb.mass = MASSES[key] * (0.6 + 0.4 * look.build)
+	rb.linear_damp = 0.4
+	rb.angular_damp = 3.0
+	rb.can_sleep = true
+	var mi := MeshInstance3D.new()
+	mi.mesh = (_meshes[key] as MeshInstance3D).mesh
+	rb.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = box.size
+	cs.shape = bs
+	cs.position = box.center
+	rb.add_child(cs)
+	level.add_child(rb)
+	rb.global_transform = piv.global_transform
+	rb.add_to_group("ragdoll")
+	return rb
+
+
+func _pin(level: Node, a: Node, b: Node, pos: Vector3) -> void:
+	var j := PinJoint3D.new()
+	level.add_child(j)
+	j.global_position = pos
+	j.add_to_group("ragdoll_joint")
+	j.node_a = a.get_path()
+	j.node_b = b.get_path()
+
+
 ## Turns the animated body into physics bodies joined by ball joints; they stay on the floor for good.
-func _ragdoll(push: Vector3) -> void:
+## `cuts` = parts whose joint is not made (torn off). Returns the bodies by part name.
+func _ragdoll(push: Vector3, cuts: Array = []) -> Dictionary:
 	dead = true
 	var level := get_tree().current_scene
 	var bodies := {}
 	for key in PersonModel.PARTS:
-		var piv: Node3D = _pivots[key]
-		var box: Dictionary = _model.boxes[key]
-		var rb := RigidBody3D.new()
-		rb.collision_layer = 2
-		rb.collision_mask = 1
-		rb.mass = MASSES[key] * (0.6 + 0.4 * look.build)
-		rb.linear_damp = 0.4
-		rb.angular_damp = 3.0
-		rb.can_sleep = true
-		var mi := MeshInstance3D.new()
-		mi.mesh = (_meshes[key] as MeshInstance3D).mesh
-		rb.add_child(mi)
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = box.size
-		cs.shape = bs
-		cs.position = box.center
-		rb.add_child(cs)
-		level.add_child(rb)
-		rb.global_transform = piv.global_transform
-		rb.add_to_group("ragdoll")
-		bodies[key] = rb
+		if not _missing.has(key):
+			bodies[key] = _make_body(key, level)
 	for key in PARENTS:
-		var j := PinJoint3D.new()
-		level.add_child(j)
-		j.global_position = (_pivots[key] as Node3D).global_position
-		j.add_to_group("ragdoll_joint")
-		j.node_a = (bodies[PARENTS[key]] as Node).get_path()
-		j.node_b = (bodies[key] as Node).get_path()
+		if _missing.has(key) or key in cuts:
+			continue
+		_pin(level, bodies[PARENTS[key]], bodies[key], (_pivots[key] as Node3D).global_position)
 	for l in _labels:
-		l.reparent(bodies.torso, true)
+		if is_instance_valid(l):
+			l.reparent(bodies.torso, true)
+	for st in _stumps:
+		if is_instance_valid(st.node) and bodies.has(st.parent):
+			(st.node as Node).reparent(bodies[st.parent], true)
 	Person._freeze_later(get_tree(), bodies.values())
 	(bodies.torso as RigidBody3D).linear_velocity = push
-	(bodies.head as RigidBody3D).linear_velocity = push * 1.3
+	if bodies.has("head"):
+		(bodies.head as RigidBody3D).linear_velocity = push * 1.3
 	(bodies.hips as RigidBody3D).linear_velocity = push * 0.5
 	queue_free()
+	return bodies
 
 
 ## Once a ragdoll has come to rest it is frozen where it lies: no more jitter, no CPU cost, never removed.

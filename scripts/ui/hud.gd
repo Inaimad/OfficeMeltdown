@@ -28,6 +28,9 @@ var _counter: Label
 var _fps: Label
 var _hint: Label
 var _weapon: Label
+var _ammo: Label
+var _prompt: Label
+var _fade: ColorRect
 
 
 func _ready() -> void:
@@ -58,7 +61,18 @@ func _ready() -> void:
 	root.add_child(_weapon)
 	_weapon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 
-	_hint = Ui.label("WASD - MOVE   SPACE - JUMP   LMB - SHOOT   RMB - AIM   1 / 2 - WEAPON   ESC - MENU", 18)
+	_ammo = Ui.label("", 40, Color(1.0, 0.8, 0.3))
+	root.add_child(_ammo)
+	_ammo.grow_horizontal = Control.GROW_DIRECTION_BEGIN  # text grows leftward from the corner
+	_ammo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
+
+	_prompt = Ui.label("", 26, Color(1, 1, 0.7))
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_prompt)
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE, 0)
+	_prompt.position.y += 90
+
+	_hint = Ui.label("WASD - MOVE   SPACE - JUMP   LMB SHOOT  RMB AIM  R RELOAD  E USE  1/2/0 WEAPON", 18)
 	root.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
 	var tw := create_tween()
@@ -77,6 +91,28 @@ func set_crosshair(radius: float, aim: float) -> void:
 
 func set_kills(n: int, total: int) -> void:
 	_kills.text = "KO'D  %d / %d" % [n, total] if total > 0 else ""
+
+
+func set_ammo(text: String, low: bool) -> void:
+	_ammo.text = text
+	_ammo.modulate = Color(1, 0.35, 0.3) if low else Color.WHITE
+
+
+## What you can interact with right now ("[E] OPEN DOOR"), empty when nothing.
+func set_prompt(text: String) -> void:
+	_prompt.text = text
+
+
+## Screen fade for elevator rides (0 = clear, 1 = black).
+func fade_to(alpha: float, time: float) -> void:
+	if _fade == null:
+		_fade = ColorRect.new()
+		_fade.color = Color.BLACK
+		_fade.modulate.a = 0.0
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_fade)
+		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	create_tween().tween_property(_fade, "modulate:a", alpha, time)
 
 
 func set_weapon(weapon_name: String) -> void:

@@ -18,6 +18,7 @@ var jump_count := 0
 var _stride := STRIDE * 0.6
 var _was_on_floor := true
 var _fall_speed := 0.0
+var _shake := 0.0
 
 @onready var head: Node3D = $Head
 @onready var _weapons: Weapons = get_node_or_null("Head/Camera3D/Weapons")
@@ -25,6 +26,17 @@ var _fall_speed := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
+
+
+## Camera shake (explosions, elevator rides); amount 0..1.2, fades by itself.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func _process(delta: float) -> void:
+	_shake = move_toward(_shake, 0.0, delta * 1.4)
+	var base := Vector3(0, 1.55, 0)
+	head.position = base + (Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.06 if _shake > 0.0 else Vector3.ZERO)
 
 
 func _unhandled_input(event: InputEvent) -> void:

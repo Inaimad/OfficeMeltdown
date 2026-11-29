@@ -124,6 +124,7 @@ func _run() -> void:
 	var pistol: Pistol = _weapons.get_node("Pistol")
 	var shotgun: Shotgun = _weapons.get_node("Shotgun")
 	_weapons.force_aim = true  # most checks need bullets to go exactly where aimed
+	_weapons.infinite_ammo = true
 	var total := get_tree().get_nodes_in_group("destructible").size()
 	print("destructible things in level: ", total)
 	_check(total > 200, "level contains many destructible things (%d)" % total)
@@ -169,6 +170,7 @@ func _run() -> void:
 	await _wait(0.6)
 	var base_fov: float = _weapons._base_fov
 	_weapons.force_aim = true
+	_weapons.infinite_ammo = true
 	await _wait(0.5)
 	_check(_weapons.aim_amount > 0.99, "right-mouse aim reaches full aim (%.2f)" % _weapons.aim_amount)
 	_check(cam.fov < base_fov * 0.9, "aiming zooms in slightly (fov %.0f -> %.0f)" % [base_fov, cam.fov])

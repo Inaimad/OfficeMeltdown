@@ -54,6 +54,21 @@ func take_damage(amount: int, hit_pos: Vector3, _hit_normal: Vector3) -> void:
 	Sfx.play_3d(get_tree().current_scene, Sfx.hit(), hit_pos, -10.0)  # the top is hard: just a clank
 
 
+## A grenade went off nearby: all legs go, the desk is thrown over and everything on it flies.
+func blast(origin: Vector3, power: float) -> void:
+	for leg in legs:
+		if leg.health > 0:
+			leg.health = 0
+			_break_leg(leg)
+	var dir := (global_position - origin)
+	dir.y = 0.0
+	apply_central_impulse(dir.normalized() * (4.0 + 10.0 * power) * mass * 0.5 + Vector3(0, 3.0 + 4.0 * power, 0) * mass * 0.5)
+	apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * mass * 0.6)
+	for it in items:
+		if is_instance_valid(it):
+			it.apply_central_impulse(((it as Node3D).global_position - origin).normalized() * 3.0 * (it as RigidBody3D).mass + Vector3(0, 2.0, 0) * (it as RigidBody3D).mass)
+
+
 func leg_world_position(i: int) -> Vector3:
 	return to_global(legs[i].pos + Vector3(0, 0.3, 0))
 

@@ -93,6 +93,46 @@ static func _grunt() -> AudioStreamWAV:
 	return _to_wav(samples, 0.85, rate, true)
 
 
+static func boom() -> AudioStreamWAV:
+	return _cached("boom", 1.5, 3.0, 36.0, 0.9, 41, 0.16)
+
+
+static func thud() -> AudioStreamWAV:
+	return _cached("thud", 0.1, 50.0, 160.0, 0.5, 42, 0.3)
+
+
+static func pin() -> AudioStreamWAV:
+	return _cached("pin", 0.07, 60.0, 1400.0, 0.5, 43)
+
+
+static func whoosh() -> AudioStreamWAV:
+	return _cached("whoosh", 0.3, 9.0, 0.0, 1.0, 44, 0.25)
+
+
+static func click() -> AudioStreamWAV:
+	return _cached("click", 0.04, 90.0, 1900.0, 0.35)
+
+
+static func mag_out() -> AudioStreamWAV:
+	return _cached("mag_out", 0.10, 45.0, 650.0, 0.5, 21)
+
+
+static func mag_in() -> AudioStreamWAV:
+	return _cached("mag_in", 0.14, 28.0, 480.0, 0.45, 22)
+
+
+static func slide() -> AudioStreamWAV:
+	return _cached("slide", 0.12, 30.0, 1100.0, 0.55, 23)
+
+
+static func shell_in() -> AudioStreamWAV:
+	return _cached("shell_in", 0.09, 40.0, 900.0, 0.4, 24)
+
+
+static func splat() -> AudioStreamWAV:
+	return _cached("splat", 0.28, 14.0, 90.0, 0.8, 31, 0.3)
+
+
 static func hit() -> AudioStreamWAV:
 	return _cached("hit", 0.07, 60.0, 600.0, 0.6)
 

@@ -1,12 +1,16 @@
 class_name Weapon
 extends Node3D
-## Base class for first-person hitscan weapons. Subclasses build their viewmodel and set stats.
+## Base class for first-person weapons. Subclasses build their viewmodel and set stats.
 ## Lives under the player's camera; Weapons (the holder) decides which one is active and whether the
 ## player is aiming down the sights.
 ##
 ## Accuracy: shots from the hip land anywhere inside a cone whose size is shown by the crosshair
 ## (it grows when you move, jump and keep firing). Aiming down the sights (right mouse) makes
 ## bullets go where you aim.
+## Ammo: a magazine (mag_size) plus a reserve; R reloads. Weapons with shell_reload load one shell at a time
+## and can be interrupted by firing.
+
+signal ammo_changed
 
 @export var display_name := "WEAPON"
 @export var damage := 1  # per bullet / pellet
@@ -17,6 +21,14 @@ extends Node3D
 @export var impulse := 2.0  # push applied to loose physics objects
 @export var recoil_back := 0.06
 @export var recoil_pitch := 0.12
+@export var dismembers := false  # a hit tears the body part off (shotgun)
+
+# --- ammunition
+@export var mag_size := 0  # 0 = no magazine
+@export var start_reserve := 0
+@export var reload_time := 1.8  # whole magazine swap
+@export var shell_reload := false  # load one shell at a time (reload_time unused)
+@export var shell_time := 0.55
 
 # --- accuracy (degrees of half-angle of the cone the bullets can land in)
 @export var hip_spread_deg := 2.0
@@ -32,13 +44,21 @@ extends Node3D
 
 var rest_pos := Vector3(0.12, -0.08, -0.32)  # hip pose
 var ads_pos := Vector3(0.0, -0.03, -0.3)  # sights centred on the screen
+var reload_rot := Vector3(0.25, 0.0, -0.5)  # how the weapon tilts while reloading
 var active := false
+var anim_offset := Vector3.ZERO  # extra pose from scripted animations (throwing...)
+var anim_rot := Vector3.ZERO
+
+var ammo := 0
+var reserve := 0
+var reloading := false
 
 var last_dir := Vector3.ZERO  # for tests: direction of the last bullet
 var last_spread_deg := 0.0  # for tests: cone half-angle used for the last shot
 
 var _cooldown := 0.0
 var _bloom := 0.0
+var _reload_clock := 0.0
 var _flash: Node3D
 var _flash_time := 0.0
 var _holder: Weapons
@@ -51,12 +71,29 @@ func _ready() -> void:
 	while n != null and not n is Player:
 		n = n.get_parent()
 	_player = n as Player
+	ammo = mag_size
+	reserve = start_reserve
 	position = rest_pos
 	_build_model()
 
 
 func aim_amount() -> float:
 	return _holder.aim_amount if _holder != null else 0.0
+
+
+func _infinite() -> bool:
+	return _holder != null and _holder.infinite_ammo
+
+
+## Text for the HUD ("17 / 85", "RELOADING"...).
+func ammo_text() -> String:
+	if mag_size <= 0:
+		return ""
+	if reloading:
+		return "RELOADING"
+	if ammo <= 0 and reserve <= 0:
+		return "EMPTY"
+	return "%d / %d" % [ammo, reserve]
 
 
 ## Half-angle (degrees) of the cone the next bullet can land in. The crosshair draws exactly this.
@@ -79,10 +116,16 @@ func _process(delta: float) -> void:
 		_flash_time -= delta
 		if _flash_time <= 0.0 and _flash != null:
 			_flash.visible = false
-	# settle back after recoil / weapon swap, and glide between hip and aimed pose
+	if reloading:
+		_tick_reload(delta)
+	# settle back after recoil / weapon swap, glide between hip and aimed pose, tilt while reloading
 	var k := clampf(delta * 14.0, 0.0, 1.0)
-	position = position.lerp(rest_pos.lerp(ads_pos, smoothstep(0.0, 1.0, aim_amount())), k)
-	rotation.x = lerpf(rotation.x, 0.0, k)
+	var bump := _reload_bump() if reloading else 0.0
+	var target := rest_pos.lerp(ads_pos, smoothstep(0.0, 1.0, aim_amount())) + Vector3(0, -0.10, 0.03) * bump + anim_offset
+	position = position.lerp(target, k)
+	rotation.x = lerpf(rotation.x, reload_rot.x * bump + anim_rot.x, k)
+	rotation.y = lerpf(rotation.y, anim_rot.y, k)
+	rotation.z = lerpf(rotation.z, reload_rot.z * bump + anim_rot.z, k)
 
 	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
@@ -91,10 +134,69 @@ func _process(delta: float) -> void:
 		fire()
 
 
+# --- reloading --------------------------------------------------------------------------------
+
+func start_reload() -> void:
+	if reloading or mag_size <= 0 or ammo >= mag_size or reserve <= 0:
+		return
+	reloading = true
+	_reload_clock = 0.0
+	_on_reload_start()
+	ammo_changed.emit()
+
+
+func cancel_reload() -> void:
+	if reloading:
+		reloading = false
+		ammo_changed.emit()
+
+
+func _reload_bump() -> float:
+	if shell_reload:
+		return 1.0
+	return sin(PI * clampf(_reload_clock / reload_time, 0.0, 1.0))
+
+
+func _tick_reload(delta: float) -> void:
+	_reload_clock += delta
+	if shell_reload:
+		if _reload_clock >= shell_time:
+			_reload_clock -= shell_time
+			ammo += 1
+			reserve -= 1
+			_on_shell_loaded()
+			if ammo >= mag_size or reserve <= 0:
+				reloading = false
+				_on_reload_end()
+			ammo_changed.emit()
+	elif _reload_clock >= reload_time:
+		var take := mini(mag_size - ammo, reserve)
+		ammo += take
+		reserve -= take
+		reloading = false
+		_on_reload_end()
+		ammo_changed.emit()
+
+
+# --- shooting -----------------------------------------------------------------------------------
+
 ## Fires if the cooldown allows. Returns true when a shot was fired.
 func fire() -> bool:
+	if reloading:
+		if shell_reload and ammo > 0:
+			cancel_reload()  # a shotgun can be fired between shells
+		else:
+			return false
 	if _cooldown > 0.0:
 		return false
+	if mag_size > 0 and not _infinite():
+		if ammo <= 0:
+			_cooldown = 0.35
+			Sfx.play_2d(self, Sfx.click(), -6.0)
+			start_reload()
+			return false
+		ammo -= 1
+		ammo_changed.emit()
 	_cooldown = fire_interval
 
 	var recoil_scale := lerpf(1.0, 0.45, aim_amount())
@@ -140,7 +242,9 @@ func _shoot_ray(origin: Vector3, dir: Vector3) -> void:
 	Fx.sparks(level, pos, normal, 4 if pellets > 1 else 8)
 	if collider is RigidBody3D and not (collider as RigidBody3D).freeze:
 		(collider as RigidBody3D).apply_impulse(dir * impulse, pos - collider.global_position)
-	if collider.has_method("take_damage"):
+	if collider.has_method("take_weapon_hit"):
+		collider.take_weapon_hit(self, pos, normal, dir)
+	elif collider.has_method("take_damage"):
 		collider.take_damage(damage, pos, normal)
 	if is_instance_valid(collider) and collider.is_in_group("world"):
 		Fx.bullet_hole(level, collider, pos, normal)
@@ -152,4 +256,16 @@ func _build_model() -> void:
 
 
 func _on_fire() -> void:
+	pass
+
+
+func _on_reload_start() -> void:
+	pass
+
+
+func _on_shell_loaded() -> void:
+	pass
+
+
+func _on_reload_end() -> void:
 	pass

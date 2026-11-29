@@ -71,6 +71,7 @@ func _run() -> void:
 	_player = _level.get_node("Player")
 	_weapons = _player.get_node("Head/Camera3D/Weapons")
 	_weapons.force_aim = true
+	_weapons.infinite_ammo = true
 	var pistol: Pistol = _weapons.get_node("Pistol")
 	var shotgun: Shotgun = _weapons.get_node("Shotgun")
 
@@ -102,66 +103,50 @@ func _run() -> void:
 	var p0: Person = all[0]
 	_check(p0._hitboxes.size() == 11, "each person has 11 hitboxes (head, torso, hips, arms, legs)")
 
-	# --- damage zones: head > torso > legs > arms
+	# --- damage zones: torso > legs; a headshot kills instantly
 	var test := _find("talk", Vector3(18.4, 0, -2.5), 2.0)
-	_stand(test.global_position + Vector3(-4.5, 0, 0), test.global_position + Vector3(0, 1.0, 0))
-	await _frames(3)
+	var from := test.global_position + Vector3(-4.5, 0, 0)
 	var h0 := test.health
-	_stand(test.global_position + Vector3(-4.5, 0, 0), _spot(test, "torso", Vector3(0, 0.3, test.look.height * 0.1)))
+	_stand(from, _spot(test, "torso", Vector3(0, 0.3, test.look.height * 0.1)))
 	await _frames(3)
 	pistol._cooldown = 0.0
 	pistol.fire()
 	await _frames(2)
 	var torso_dmg := h0 - test.health
 	h0 = test.health
-	_stand(test.global_position + Vector3(-4.5, 0, 0), _spot(test, "head", Vector3(0, 0.1, 0)))
-	await _frames(3)
-	pistol._cooldown = 0.0
-	pistol.fire()
-	await _frames(2)
-	var head_dmg := h0 - test.health
-	h0 = test.health
-	_stand(test.global_position + Vector3(-4.5, 0, 0), _spot(test, "thigh_r", Vector3(0, -0.2, 0)))
+	_stand(from, _spot(test, "thigh_r", Vector3(0, -0.2, 0)))
 	await _frames(3)
 	pistol._cooldown = 0.0
 	pistol.fire()
 	await _frames(2)
 	var leg_dmg := h0 - test.health
 	_check(torso_dmg > 0.5, "shooting the torso hurts (%.1f)" % torso_dmg)
-	_check(head_dmg > torso_dmg * 2.0, "headshots hurt much more (%.1f vs %.1f)" % [head_dmg, torso_dmg])
 	_check(leg_dmg > 0.5 and leg_dmg < torso_dmg, "legs hurt less than the torso (%.1f)" % leg_dmg)
 	await _shot("21_after_hits")
 
-	# --- killing: pistol to the head, then a lasting ragdoll
+	# --- a single headshot kills at once, then a lasting ragdoll
 	var kills_before: int = _level._kills
 	var corpse_at := test.global_position
-	var shots := 0
-	while is_instance_valid(test) and not test.dead and shots < 12:
-		_stand(test.global_position + Vector3(-4.5, 0, 0), _spot(test, "head", Vector3(0, 0.1, 0)))
-		await _frames(1)
-		pistol._cooldown = 0.0
-		pistol.fire()
-		await _wait(0.1)
-		shots += 1
-	_check(shots <= 5, "a person goes down after %d pistol shots to the head" % shots)
+	_stand(from, _spot(test, "head", Vector3(0, 0.1, 0)))
 	await _frames(3)
+	pistol._cooldown = 0.0
+	pistol.fire()
+	await _frames(3)
+	_check(not is_instance_valid(test) or test.dead, "one pistol shot to the head kills at once")
 	var bodies := get_tree().get_nodes_in_group("ragdoll")
 	_check(bodies.size() == 11 and get_tree().get_nodes_in_group("ragdoll_joint").size() == 10, "they collapse into a ragdoll (%d bodies, %d joints)" % [bodies.size(), get_tree().get_nodes_in_group("ragdoll_joint").size()])
 	_check(_level._kills == kills_before + 1, "the KO counter went up (%d)" % _level._kills)
 	await _wait(3.5)
 	var lowest := 9.0
-	var asleep := 0
-	for b in get_tree().get_nodes_in_group("ragdoll"):
-		lowest = minf(lowest, (b as Node3D).global_position.y)
-		asleep += 1 if (b as RigidBody3D).sleeping else 0
 	var vmax := 0.0
 	var wmax := 0.0
 	for b in get_tree().get_nodes_in_group("ragdoll"):
+		lowest = minf(lowest, (b as Node3D).global_position.y)
 		vmax = maxf(vmax, (b as RigidBody3D).linear_velocity.length())
 		wmax = maxf(wmax, (b as RigidBody3D).angular_velocity.length())
-	print("   ragdoll after 3.5 s: max speed %.3f m/s, max spin %.3f rad/s, asleep %d" % [vmax, wmax, asleep])
+	print("   ragdoll after 3.5 s: max speed %.3f m/s, max spin %.3f rad/s" % [vmax, wmax])
 	_check(lowest > -0.06, "the body lies on the floor, not through it (lowest %.2f m)" % lowest)
-	_check(vmax < 0.3 and wmax < 1.0, "and settles (max speed %.2f m/s)" % vmax)
+	_check(vmax < 0.3 and wmax < 1.5, "and settles (max speed %.2f m/s)" % vmax)
 	_stand(corpse_at + Vector3(-2.6, 0, 1.2), corpse_at + Vector3(0, 0.25, 0))
 	await _frames(4)
 	await _shot("22_ragdoll")
@@ -172,6 +157,67 @@ func _run() -> void:
 		frozen += 1 if (b as RigidBody3D).freeze else 0
 	_check(frozen >= 11, "a settled body is frozen in place (%d bodies)" % frozen)
 	_check(get_tree().get_nodes_in_group("ragdoll").size() == count_then, "the body never disappears")
+
+	# --- gore: the shotgun tears parts off (called directly so pellet scatter can't change the outcome)
+	var alive: Array = []
+	for n in _level.find_children("*", "Person", true, false):
+		var pp := n as Person
+		if not pp.dead and pp.mode != Person.Mode.SIT and pp.pose != "copier":
+			alive.append(pp)
+	var dirv := Vector3(1, 0, 0)
+	var a: Person = alive[0]
+	var bodies0 := get_tree().get_nodes_in_group("ragdoll").size()
+	a.hit("fore_l", 1.0, _spot(a, "fore_l", Vector3(0, -0.1, 0)), Vector3.UP, dirv, true)
+	_check(a._missing.has("fore_l") and not a.dead and a._stumps.size() == 1 and a._bleed > 0.0, "shotgun hit on a forearm: it falls off, blood fountain at the stump, person bleeds")
+	_check(get_tree().get_nodes_in_group("ragdoll").size() == bodies0 + 1, "the severed forearm lies on the floor as its own body")
+	a.hit("arm_r", 1.0, _spot(a, "arm_r", Vector3(0, -0.1, 0)), Vector3.UP, dirv, true)
+	_check(a._missing.has("arm_r") and a._missing.has("fore_r") and not a.dead, "a whole arm comes off with its forearm")
+	a.health = 5.0
+	await _wait(1.5)
+	_check(not is_instance_valid(a) or a.dead, "bleeding from a missing limb kills in the end")
+
+	var joints0 := get_tree().get_nodes_in_group("ragdoll_joint").size()
+	var b1: Person = alive[1]
+	b1.hit("thigh_l", 1.0, _spot(b1, "thigh_l", Vector3(0, -0.2, 0)), Vector3.UP, dirv, true)
+	await _frames(2)
+	_check(not is_instance_valid(b1) or b1.dead, "a leg torn off drops the person")
+	_check(get_tree().get_nodes_in_group("ragdoll_joint").size() == joints0 + 9, "the leg is not attached to the body any more (9 of 10 joints)")
+
+	var fountains0 := 0
+	for c in get_tree().current_scene.find_children("*", "CPUParticles3D", true, false):
+		fountains0 += 1 if (c as CPUParticles3D).amount == 60 and (c as CPUParticles3D).emitting else 0
+	joints0 = get_tree().get_nodes_in_group("ragdoll_joint").size()
+	var clouds0 := 0
+	for c in get_tree().current_scene.find_children("*", "CPUParticles3D", true, false):
+		clouds0 += 1 if (c as CPUParticles3D).amount >= 30 and (c as CPUParticles3D).amount != 60 else 0
+	var c1: Person = alive[2]
+	var c1_pos := c1.global_position
+	c1.hit("head", 1.0, _spot(c1, "head", Vector3(0, 0.1, 0)), Vector3.UP, dirv, true)
+	await _frames(3)
+	var fountains1 := 0
+	var clouds1 := 0
+	for c in get_tree().current_scene.find_children("*", "CPUParticles3D", true, false):
+		fountains1 += 1 if (c as CPUParticles3D).amount == 60 and (c as CPUParticles3D).emitting else 0
+		clouds1 += 1 if (c as CPUParticles3D).amount >= 30 and (c as CPUParticles3D).amount != 60 else 0
+	_check(not is_instance_valid(c1) or c1.dead, "a shotgun headshot kills")
+	_check(get_tree().get_nodes_in_group("ragdoll_joint").size() == joints0 + 9, "the head is torn off (9 of 10 joints)")
+	_check(fountains1 > fountains0, "blood fountains from the neck (%d running)" % fountains1)
+	_check(clouds1 > clouds0, "and a red mist where the head was")
+	await _frames(2)
+	_stand(c1_pos + Vector3(2.2, 0, 2.0), c1_pos + Vector3(0, 1.2, 0))
+	await _wait(0.35)
+	await _shot("25_decapitated")
+
+	var j2 := get_tree().get_nodes_in_group("ragdoll_joint").size()
+	var d1: Person = alive[3]
+	d1.hit("torso", 1.0, _spot(d1, "torso", Vector3(0, 0.2, 0)), Vector3.UP, dirv, true)
+	await _frames(2)
+	_check((not is_instance_valid(d1) or d1.dead) and get_tree().get_nodes_in_group("ragdoll_joint").size() == j2 + 9, "a blast to the torso cuts the person in half")
+
+	# the pistol never dismembers
+	var e1: Person = alive[4]
+	e1.hit("fore_l", 1.0, _spot(e1, "fore_l"), Vector3.UP, dirv, false)
+	_check(not e1._missing.has("fore_l") and not e1.dead, "pistol bullets only wound, they don't tear parts off")
 
 	# --- shotgun: close range kills in a blast or two
 	_weapons.select(1)

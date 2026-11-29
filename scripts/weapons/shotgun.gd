@@ -31,6 +31,12 @@ func _init() -> void:
 	rest_pos = Vector3(0.11, -0.09, -0.38)
 	ads_pos = Vector3(0.0, -SIGHT_HEIGHT, -0.42)
 	ads_fov_factor = 0.8
+	dismembers = true  # a blast tears off whatever it hits
+	mag_size = 8  # the 590's eight-shell tube
+	start_reserve = 32
+	shell_reload = true
+	shell_time = 0.6
+	reload_rot = Vector3(0.4, 0.0, -0.45)
 
 
 func _build_model() -> void:
@@ -125,6 +131,21 @@ func _build_model() -> void:
 	light.omni_range = 9.0
 	_flash.add_child(light)
 	add_child(_flash)
+
+
+func _on_shell_loaded() -> void:
+	Sfx.play_2d(self, Sfx.shell_in(), -3.0)
+	var tw := create_tween()  # the pump hand dips with each shell
+	tw.tween_property(_pump, "position:z", 0.03, 0.08)
+	tw.tween_property(_pump, "position:z", 0.0, 0.1)
+
+
+func _on_reload_start() -> void:
+	Sfx.play_2d(self, Sfx.click(), -6.0)
+
+
+func _on_reload_end() -> void:
+	Sfx.play_2d(self, Sfx.pump(), -4.0)
 
 
 func _on_fire() -> void:
