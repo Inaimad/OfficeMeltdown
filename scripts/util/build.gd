@@ -69,3 +69,30 @@ static func model(parent: Node3D, parts: Array) -> MeshInstance3D:
 	mi.mesh = Shapes.merge(parts)
 	parent.add_child(mi)
 	return mi
+
+
+## Axis-aligned wall from a to b (same x or same z) with door-sized gaps:
+## gaps = [{"at": distance from a to the gap centre, "w": width, "h": height}].
+static func wall(parent: Node, a: Vector3, b: Vector3, height: float, mat: Material, gaps: Array = [], thickness := 0.2) -> void:
+	var along := b - a
+	var length := along.length()
+	var dir := along / length
+	var sorted := gaps.duplicate()
+	sorted.sort_custom(func(g1, g2): return g1.at < g2.at)
+	var cursor := 0.0
+	for g in sorted:
+		var g0: float = g.at - g.w / 2.0
+		var g1: float = g.at + g.w / 2.0
+		if g0 > cursor:
+			_wall_piece(parent, a, dir, cursor, g0, 0.0, height, thickness, mat)
+		if g.h < height:
+			_wall_piece(parent, a, dir, g0, g1, g.h, height, thickness, mat)
+		cursor = g1
+	if cursor < length:
+		_wall_piece(parent, a, dir, cursor, length, 0.0, height, thickness, mat)
+
+
+static func _wall_piece(parent: Node, a: Vector3, dir: Vector3, t0: float, t1: float, y0: float, y1: float, thickness: float, mat: Material) -> void:
+	var centre := a + dir * ((t0 + t1) * 0.5) + Vector3(0, (y0 + y1) * 0.5, 0)
+	var size := Vector3(t1 - t0, y1 - y0, thickness) if absf(dir.x) > absf(dir.z) else Vector3(thickness, y1 - y0, t1 - t0)
+	box(parent, centre, size, mat)

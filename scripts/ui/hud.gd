@@ -34,6 +34,7 @@ var _fade: ColorRect
 
 
 func _ready() -> void:
+	add_to_group("hud")
 	var root := Control.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)

@@ -13,6 +13,7 @@ enum Kind {
 	KEYBOARD, MOUSE, MUG, PAPERS,
 	EXTINGUISHER, CLOCK, BIN, PLANT, COOLER, POSTER, WHITEBOARD,
 	PARTITION, DIVIDER, LIGHT,
+	TOILET, URINAL, SINK, STALL, SOFA, VENDING, COFFEE, COUNTER, FRIDGE,
 }
 
 signal destroyed(who: Node)
@@ -22,15 +23,17 @@ const HEALTH := {
 	Kind.KEYBOARD: 2, Kind.MOUSE: 1, Kind.MUG: 1, Kind.PAPERS: 1,
 	Kind.EXTINGUISHER: 3, Kind.CLOCK: 2, Kind.BIN: 3, Kind.PLANT: 3, Kind.COOLER: 4, Kind.POSTER: 1, Kind.WHITEBOARD: 3,
 	Kind.PARTITION: 8, Kind.DIVIDER: 5, Kind.LIGHT: 2,
+	Kind.TOILET: 8, Kind.URINAL: 6, Kind.SINK: 6, Kind.STALL: 6, Kind.SOFA: 10, Kind.VENDING: 12, Kind.COFFEE: 4, Kind.COUNTER: 10, Kind.FRIDGE: 10,
 }
 const MASS := {
 	Kind.PHONE: 1.0, Kind.MONITOR: 6.0, Kind.COMPUTER: 8.0, Kind.CHAIR: 9.0, Kind.COPIER: 60.0,
 	Kind.KEYBOARD: 1.0, Kind.MOUSE: 0.2, Kind.MUG: 0.4, Kind.PAPERS: 0.5,
 	Kind.EXTINGUISHER: 6.0, Kind.CLOCK: 1.0, Kind.BIN: 2.0, Kind.PLANT: 12.0, Kind.COOLER: 30.0, Kind.POSTER: 0.3, Kind.WHITEBOARD: 8.0,
 	Kind.PARTITION: 10.0, Kind.DIVIDER: 4.0, Kind.LIGHT: 5.0,
+	Kind.TOILET: 30.0, Kind.URINAL: 15.0, Kind.SINK: 20.0, Kind.STALL: 6.0, Kind.SOFA: 40.0, Kind.VENDING: 120.0, Kind.COFFEE: 5.0, Kind.COUNTER: 60.0, Kind.FRIDGE: 80.0,
 }
 const TINY_VOLUME := 4.0e-5  # parts smaller than this don't become separate fragments...
-const TINY_BITS := {Kind.KEYBOARD: 20, Kind.PHONE: 8, Kind.CLOCK: 8}  # ...but this many of them fly loose (default 5)
+const TINY_BITS := {Kind.KEYBOARD: 20, Kind.PHONE: 8, Kind.CLOCK: 8, Kind.VENDING: 14}  # ...but this many of them fly loose (default 5)
 
 static var _templates := {}
 
@@ -41,6 +44,14 @@ var health := 1
 var _max_health := 1
 var _damaged := false
 var _blast_k := 1.0  # fragments fly faster when a grenade did it
+
+var flushes := 0  # toilets / urinals (for tests)
+var _tap_on := false
+var _tap_fx: CPUParticles3D
+var _tap_audio: AudioStreamPlayer3D
+var _tap_time := 0.0
+var _flooded := false
+var _stock := 8
 var _tpl: Dictionary
 var _visual: MeshInstance3D
 
@@ -63,6 +74,7 @@ func _init() -> void:
 	collision_mask = 1
 	can_sleep = true
 	add_to_group("destructible")
+	set_process(false)  # only a running tap needs it
 
 
 ## Stop being a fixed prop and become a normal physics object.
@@ -86,6 +98,74 @@ func take_damage(amount: int, hit_pos: Vector3, _hit_normal: Vector3) -> void:
 		_on_break(level, hit_pos)
 		destroyed.emit(self)
 		queue_free()
+
+
+# --- using things with E --------------------------------------------------------------------------
+
+func interact_prompt() -> String:
+	if health <= 0:
+		return ""
+	match kind:
+		Kind.TOILET, Kind.URINAL:
+			return "[E] FLUSH"
+		Kind.SINK:
+			return "[E] TURN TAP " + ("OFF" if _tap_on else "ON")
+		Kind.VENDING:
+			return "[E] BUY A DRINK" if _stock > 0 else "SOLD OUT"
+		Kind.COFFEE:
+			return "[E] MAKE COFFEE"
+	return ""
+
+
+func interact(_player: Node) -> void:
+	var level := get_tree().current_scene
+	match kind:
+		Kind.TOILET, Kind.URINAL:
+			flushes += 1
+			Sfx.play_3d(level, Sfx.flush(), to_global(Vector3(0, 0.5, 0.1)), -2.0)
+			Fx.splash(level, to_global(Vector3(0, 0.45 if kind == Kind.TOILET else 0.6, 0.1)))
+		Kind.SINK:
+			_set_tap(not _tap_on)
+		Kind.VENDING:
+			if _stock <= 0:
+				return
+			_stock -= 1
+			Sfx.play_3d(level, Sfx.clunk(), to_global(Vector3(0, 0.25, 0.4)), 0.0)
+			var can := Color.from_hsv(randf(), 0.8, 0.85)
+			Debris.spawn(level, Transform3D(Basis.IDENTITY, to_global(Vector3(0, 0.22, 0.42))), Shapes.cyl(0.033, 0.12, 12),
+				Mats.solid(can), global_transform.basis.z * 1.4 + Vector3(0, 1.2, 0), Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+		Kind.COFFEE:
+			Sfx.play_3d(level, Sfx.pour(), to_global(Vector3(0, 0.3, 0.12)), -2.0)
+			Fx.cloud(level, to_global(Vector3(0, 0.5, 0.1)), Color(1, 1, 1, 0.45), 8, 0.4, 1.6, 0.4, 0.3)
+
+
+func _set_tap(on: bool) -> void:
+	_tap_on = on
+	set_process(on)
+	if on:
+		_tap_time = 0.0
+		_tap_fx = Fx.water_stream(self, Vector3(0, 1.0, -0.03))
+		_tap_audio = AudioStreamPlayer3D.new()
+		_tap_audio.stream = Sfx.water_loop()
+		_tap_audio.volume_db = -12.0
+		_tap_audio.unit_size = 3.0
+		_tap_audio.position = Vector3(0, 1.0, 0)
+		add_child(_tap_audio)
+		_tap_audio.play()
+	else:
+		if _tap_fx != null:
+			_tap_fx.queue_free()
+		if _tap_audio != null:
+			_tap_audio.queue_free()
+
+
+## A tap left running long enough floods the floor.
+func _process(delta: float) -> void:
+	if _tap_on and not _flooded:
+		_tap_time += delta
+		if _tap_time > 18.0:
+			_flooded = true
+			Fx.flood(get_tree().current_scene, Vector3(global_position.x, 0, global_position.z + 0.5), 1.6, 25.0)
 
 
 ## A grenade went off nearby: destroyed on the spot, fragments flung outward.
@@ -144,6 +224,13 @@ func _on_break(level: Node, hit_pos: Vector3) -> void:
 		Kind.COOLER:
 			Fx.splash(level, centre)
 			Fx.puddle(level, Vector3(global_position.x, 0.0, global_position.z), 0.7)
+		Kind.TOILET, Kind.URINAL, Kind.SINK:  # a burst pipe floods the room
+			Fx.splash(level, centre)
+			Fx.geyser(level, centre, 15.0)
+		Kind.VENDING:
+			Fx.sparks(level, centre, Vector3.UP, 20)
+		Kind.COFFEE:
+			Fx.smoke(level, centre, 0.8)
 
 
 func _shatter(hit_pos: Vector3) -> void:
@@ -208,6 +295,15 @@ static func _template(k: Kind, variant := 0) -> Dictionary:
 		Kind.PARTITION: parts = _partition_parts()
 		Kind.DIVIDER: parts = _divider_parts()
 		Kind.LIGHT: parts = _light_parts()
+		Kind.TOILET: parts = _toilet_parts()
+		Kind.URINAL: parts = _urinal_parts()
+		Kind.SINK: parts = _sink_parts()
+		Kind.STALL: parts = _stall_parts()
+		Kind.SOFA: parts = _sofa_parts()
+		Kind.VENDING: parts = _vending_parts()
+		Kind.COFFEE: parts = _coffee_parts()
+		Kind.COUNTER: parts = _counter_parts()
+		Kind.FRIDGE: parts = _fridge_parts()
 	var shapes := Shapes.colliders(parts)
 	var bounds := Shapes.bounds(parts)
 	if shapes.is_empty():
@@ -529,3 +625,133 @@ static func _light_parts() -> Array:
 	for tz in [-0.15, 0.15]:
 		parts.append(Shapes.pcyl(Vector3(0, -0.035, tz), 0.012, 1.1, tube, Vector3(0, 0, PI / 2), false, 8))
 	return parts
+
+
+# --- toilets, canteen, lobby -----------------------------------------------------------------------
+
+static func _toilet_parts() -> Array:
+	var cer := Mats.solid(Color(0.95, 0.95, 0.93))
+	var seat := Mats.solid(Color(0.88, 0.88, 0.85))
+	var steel := Mats.solid(Color(0.7, 0.7, 0.74))
+	return [
+		Shapes.pcyl(Vector3(0, 0.15, -0.03), 0.12, 0.3, cer, Vector3.ZERO, false, 14),
+		Shapes.psph(Vector3(0, 0.32, 0.05), 1.0, cer, Vector3(0.19, 0.15, 0.30), 14),
+		Shapes.ptorus(Vector3(0, 0.455, 0.06), 0.13, 0.20, seat, Vector3.ZERO),
+		Shapes.pbox(Vector3(0, 0.66, -0.28), Vector3(0.38, 0.42, 0.16), cer, 0.03, Vector3.ZERO, false, 3),
+		Shapes.pbox(Vector3(0, 0.89, -0.28), Vector3(0.40, 0.03, 0.18), seat, 0.01),
+		Shapes.pcyl(Vector3(0.1, 0.915, -0.28), 0.028, 0.02, steel, Vector3.ZERO, false, 10),
+		Shapes.pcyl(Vector3(0.0, 0.01, 0.05), 0.2, 0.02, seat, Vector3.ZERO, false, 14),
+	]
+
+
+static func _urinal_parts() -> Array:
+	var cer := Mats.solid(Color(0.94, 0.94, 0.92))
+	var steel := Mats.solid(Color(0.7, 0.7, 0.74))
+	return [
+		Shapes.pbox(Vector3(0, 0.85, 0.02), Vector3(0.34, 0.85, 0.05), cer, 0.01),
+		Shapes.psph(Vector3(0, 0.72, 0.13), 1.0, cer, Vector3(0.15, 0.32, 0.13), 14),
+		Shapes.psph(Vector3(0, 0.52, 0.2), 1.0, Mats.solid(Color(0.3, 0.3, 0.32)), Vector3(0.05, 0.03, 0.04), 8),
+		Shapes.pcyl(Vector3(0, 1.3, 0.06), 0.03, 0.02, steel, Vector3(PI / 2, 0, 0), false, 10),
+	]
+
+
+static func _sink_parts() -> Array:
+	var cer := Mats.solid(Color(0.95, 0.95, 0.93))
+	var chrome := Mats.solid(Color(0.8, 0.8, 0.84))
+	return [
+		Shapes.pcyl(Vector3(0, 0.4, -0.03), 0.07, 0.8, cer, Vector3.ZERO, false, 12),
+		Shapes.pbox(Vector3(0, 0.86, 0.0), Vector3(0.56, 0.14, 0.44), cer, 0.06, Vector3.ZERO, true, 3),
+		Shapes.psph(Vector3(0, 0.92, 0.02), 1.0, Mats.solid(Color(0.75, 0.85, 0.9)), Vector3(0.22, 0.02, 0.16), 10),
+		Shapes.pcyl(Vector3(0, 0.98, -0.13), 0.013, 0.1, chrome, Vector3.ZERO, false, 10),
+		Shapes.pcyl(Vector3(0, 1.03, -0.085), 0.011, 0.09, chrome, Vector3(PI / 2, 0, 0), false, 10),
+		Shapes.pcyl(Vector3(-0.07, 0.96, -0.15), 0.016, 0.045, Mats.solid(Color(0.2, 0.4, 0.9)), Vector3.ZERO, false, 8),
+		Shapes.pcyl(Vector3(0.07, 0.96, -0.15), 0.016, 0.045, Mats.solid(Color(0.85, 0.2, 0.2)), Vector3.ZERO, false, 8),
+	]
+
+
+## One toilet-stall side panel (runs along X, origin at the floor).
+static func _stall_parts() -> Array:
+	var panel := Mats.solid(Color(0.78, 0.82, 0.84))
+	var steel := Mats.solid(Color(0.6, 0.6, 0.64))
+	return [
+		Shapes.pbox(Vector3(0, 1.05, 0), Vector3(1.1, 1.8, 0.035), panel, 0.006, Vector3.ZERO, true),
+		Shapes.pcyl(Vector3(-0.45, 0.08, 0), 0.02, 0.16, steel, Vector3.ZERO, false, 8),
+		Shapes.pcyl(Vector3(0.45, 0.08, 0), 0.02, 0.16, steel, Vector3.ZERO, false, 8),
+	]
+
+
+static func _sofa_parts() -> Array:
+	var fabric := Mats.solid(Color(0.26, 0.33, 0.46))
+	var cushion := Mats.solid(Color(0.31, 0.39, 0.54))
+	var dark := Mats.solid(Color(0.1, 0.1, 0.11))
+	var parts: Array = [
+		Shapes.pbox(Vector3(0, 0.24, 0), Vector3(1.9, 0.3, 0.85), fabric, 0.05, Vector3.ZERO, true, 3),
+		Shapes.pbox(Vector3(0, 0.64, -0.34), Vector3(1.9, 0.52, 0.2), fabric, 0.06, Vector3(-0.12, 0, 0), true, 3),
+	]
+	for sx in [-1.0, 1.0]:
+		parts.append(Shapes.pbox(Vector3(sx * 0.95, 0.42, 0), Vector3(0.18, 0.48, 0.85), fabric, 0.05, Vector3.ZERO, false, 3))
+	for i in 3:
+		parts.append(Shapes.pbox(Vector3((i - 1) * 0.58, 0.46, 0.08), Vector3(0.56, 0.14, 0.62), cushion, 0.05, Vector3.ZERO, false, 3))
+	for fx in [-0.85, 0.85]:
+		for fz in [-0.35, 0.35]:
+			parts.append(Shapes.pcyl(Vector3(fx, 0.04, fz), 0.03, 0.08, dark, Vector3.ZERO, false, 8))
+	return parts
+
+
+static func _vending_parts() -> Array:
+	var body := Mats.solid(Color(0.72, 0.12, 0.12))
+	var dark := Mats.solid(Color(0.08, 0.08, 0.1))
+	var glow := Mats.emissive(Color(0.9, 0.95, 1.0), 0.9)
+	var parts: Array = [
+		Shapes.pbox(Vector3(0, 0.93, 0), Vector3(0.95, 1.86, 0.8), body, 0.03, Vector3.ZERO, true, 2),
+		Shapes.pbox(Vector3(-0.12, 1.12, 0.405), Vector3(0.62, 1.2, 0.012), glow, 0.0),
+		Shapes.pbox(Vector3(0.36, 1.2, 0.41), Vector3(0.2, 0.7, 0.02), dark, 0.004),
+		Shapes.pbox(Vector3(-0.05, 0.2, 0.41), Vector3(0.62, 0.2, 0.02), dark, 0.004),
+		Shapes.pbox(Vector3(0.36, 1.45, 0.425), Vector3(0.12, 0.05, 0.01), Mats.emissive(Color(0.3, 1.0, 0.4), 1.5), 0.0),
+	]
+	var cols := [Color(0.9, 0.2, 0.2), Color(0.2, 0.5, 0.9), Color(0.9, 0.8, 0.2), Color(0.3, 0.7, 0.3)]
+	for r in 4:
+		for c in 5:
+			parts.append(Shapes.pcyl(Vector3(-0.34 + c * 0.11, 0.78 + r * 0.24, 0.37), 0.032, 0.14, Mats.solid(cols[(r + c) % 4]), Vector3.ZERO, false, 10))
+	return parts
+
+
+## Coffee machine; origin on the counter top.
+static func _coffee_parts() -> Array:
+	var dark := Mats.solid(Color(0.14, 0.14, 0.16))
+	var steel := Mats.solid(Color(0.72, 0.72, 0.76))
+	return [
+		Shapes.pbox(Vector3(0, 0.2, 0), Vector3(0.3, 0.4, 0.34), dark, 0.02, Vector3.ZERO, false, 2),
+		Shapes.pbox(Vector3(0, 0.43, 0), Vector3(0.32, 0.05, 0.36), steel, 0.01),
+		Shapes.pbox(Vector3(0, 0.58, -0.1), Vector3(0.22, 0.24, 0.12), Mats.glass(Color(0.4, 0.65, 0.95, 0.5)), 0.01),
+		Shapes.pcyl(Vector3(0, 0.3, 0.14), 0.02, 0.07, steel, Vector3.ZERO, false, 10),
+		Shapes.pbox(Vector3(0, 0.025, 0.1), Vector3(0.2, 0.02, 0.15), steel, 0.004),
+		Shapes.pcyl(Vector3(0.09, 0.36, 0.17), 0.012, 0.01, Mats.emissive(Color(1.0, 0.6, 0.2), 1.5), Vector3(PI / 2, 0, 0), false, 8),
+	]
+
+
+static func _counter_parts() -> Array:
+	var body := Mats.solid(Color(0.86, 0.85, 0.82))
+	var top := Mats.solid(Color(0.22, 0.22, 0.25))
+	var door := Mats.solid(Color(0.74, 0.73, 0.70))
+	var parts: Array = [
+		Shapes.pbox(Vector3(0, 0.45, 0), Vector3(1.6, 0.9, 0.65), body, 0.02, Vector3.ZERO, true),
+		Shapes.pbox(Vector3(0, 0.935, 0.02), Vector3(1.66, 0.05, 0.72), top, 0.01),
+		Shapes.pbox(Vector3(0, 0.05, 0.3), Vector3(1.5, 0.1, 0.1), Mats.solid(Color(0.1, 0.1, 0.12)), 0.0),
+	]
+	for i in 3:
+		parts.append(Shapes.pbox(Vector3((i - 1) * 0.5, 0.48, 0.33), Vector3(0.46, 0.72, 0.012), door, 0.006))
+		parts.append(Shapes.pbox(Vector3((i - 1) * 0.5 + 0.17, 0.68, 0.345), Vector3(0.02, 0.12, 0.02), Mats.solid(Color(0.7, 0.7, 0.74)), 0.004))
+	return parts
+
+
+static func _fridge_parts() -> Array:
+	var white := Mats.solid(Color(0.92, 0.92, 0.94))
+	var steel := Mats.solid(Color(0.7, 0.7, 0.74))
+	return [
+		Shapes.pbox(Vector3(0, 0.9, 0), Vector3(0.7, 1.8, 0.7), white, 0.04, Vector3.ZERO, true, 3),
+		Shapes.pbox(Vector3(0, 1.28, 0.355), Vector3(0.68, 0.01, 0.01), Mats.solid(Color(0.5, 0.5, 0.54)), 0.0),
+		Shapes.pbox(Vector3(0.28, 1.5, 0.375), Vector3(0.03, 0.4, 0.04), steel, 0.01),
+		Shapes.pbox(Vector3(0.28, 0.9, 0.375), Vector3(0.03, 0.5, 0.04), steel, 0.01),
+		Shapes.pbox(Vector3(0, 0.02, 0.3), Vector3(0.66, 0.04, 0.1), Mats.solid(Color(0.15, 0.15, 0.17)), 0.0),
+	]

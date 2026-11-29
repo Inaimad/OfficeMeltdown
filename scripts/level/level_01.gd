@@ -7,6 +7,8 @@ const D := 28.0  # Z size
 const H := 3.2  # ceiling height
 const T := 0.4  # wall thickness
 
+const GROUND_OFFSET := Vector3(130, 0, 0)  # the ground floor is built far to the east
+
 const POD_X := [-14.0, -6.0, 2.0, 10.0]
 const POD_Z := [-9.0, -2.0, 5.0]
 const PILLAR_X := [-10.0, -2.0, 6.0]
@@ -18,6 +20,8 @@ var _rng := RandomNumberGenerator.new()
 var _seats: Array[Dictionary] = []  # every chair a worker can sit on
 var _people: Array[Person] = []
 var _kills := 0
+var ground: GroundFloor
+var elevators: Array[Elevator] = []
 var _office: Node3D
 var _total := 0
 var _broken := 0
@@ -43,6 +47,7 @@ func _ready() -> void:
 	_build_copy_corner()
 	_build_meeting_room()
 	_build_decor()
+	_build_building()
 	if spawn_people:
 		_build_people()
 
@@ -52,6 +57,7 @@ func _ready() -> void:
 		p.destroyed.connect(_on_destroyed)
 	_hud.set_progress(0, _total)
 	_hud.set_kills(0, _people.size())
+	$Player.prompt_changed.connect(_hud.set_prompt)
 	_weapons.weapon_changed.connect(_hud.set_weapon)
 	_hud.set_weapon(_weapons.current().display_name)
 
@@ -60,6 +66,30 @@ func _process(_delta: float) -> void:
 	var w := _weapons.current()
 	_hud.set_ammo(w.ammo_text(), w.mag_size > 0 and w.ammo <= 0 and not w.reloading)
 	_hud.set_crosshair(_weapons.crosshair_radius(get_viewport().get_visible_rect().size.y), _weapons.aim_amount)
+
+
+## The ground floor (far to the east) and the lifts that connect it to the open space.
+func _build_building() -> void:
+	ground = GroundFloor.new()
+	ground.name = "GroundFloor"
+	ground.position = GROUND_OFFSET
+	add_child(ground)
+	ground.build(self)
+	var upper: Array[Elevator] = []
+	for x in [-1.2, 1.2]:
+		var e := Elevator.create("OPEN SPACE")
+		e.position = Vector3(x, 0, D / 2 + T / 2)
+		e.rotation.y = PI
+		_office.add_child(e)
+		upper.append(e)
+	for i in 2:
+		ground.elevators[i].link(upper[i])
+		upper[i].link(ground.elevators[i])
+	elevators = upper + ground.elevators
+	# you arrive in the lobby
+	var player: Node3D = $Player
+	player.global_position = ground.to_global(ground.spawn_point)
+	player.rotation = Vector3.ZERO
 
 
 func _on_chair_destroyed(_chair: Node, person_id: int) -> void:
@@ -103,7 +133,8 @@ func _build_shell() -> void:
 	Build.box(_office, Vector3(0, -0.5, 0), Vector3(W + 2 * T, 1.0, D + 2 * T), Mats.carpet())
 	Build.box(_office, Vector3(0, H + 0.5, 0), Vector3(W + 2 * T, 1.0, D + 2 * T), Mats.ceiling())
 	Build.box(_office, Vector3(0, H / 2, -D / 2 - T / 2), Vector3(W + 2 * T, H, T), wall)
-	Build.box(_office, Vector3(0, H / 2, D / 2 + T / 2), Vector3(W + 2 * T, H, T), wall)
+	# the south wall has two lift doors (x = -1.2 and +1.2)
+	Build.wall(_office, Vector3(-W / 2 - T, 0, D / 2 + T / 2), Vector3(W / 2 + T, 0, D / 2 + T / 2), H, wall, [{"at": W / 2 + T - 1.2, "w": 1.4, "h": 2.4}, {"at": W / 2 + T + 1.2, "w": 1.4, "h": 2.4}], T)
 	Build.box(_office, Vector3(-W / 2 - T / 2, H / 2, 0), Vector3(T, H, D), wall)
 	Build.box(_office, Vector3(W / 2 + T / 2, H / 2, 0), Vector3(T, H, D), wall)
 
@@ -116,6 +147,14 @@ func _build_shell() -> void:
 	for x in [-W / 2 + 0.02, W / 2 - 0.02]:
 		Build.box(_office, Vector3(x, 0.07, 0), Vector3(0.04, 0.14, D), skirt, false)
 		Build.box(_office, Vector3(x, H - 0.04, 0), Vector3(0.06, 0.08, D), trim, false)
+
+
+## A ceiling light fixture you can shoot out; it dims `light` when it goes (share = fixtures on that light).
+func _fixture(parent: Node3D, pos: Vector3, light: OmniLight3D, share: int) -> void:
+	var f := Destructible.create(Destructible.Kind.LIGHT)
+	_place(parent, f, pos)
+	f.set_meta("light", light)
+	f.set_meta("dim", light.light_energy / maxf(share, 1))
 
 
 func _build_lights() -> void:
@@ -152,7 +191,7 @@ func _build_lights() -> void:
 func _build_windows() -> void:
 	for x in [-17.5, -12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5]:
 		_window(Vector3(x, 1.75, -D / 2 + 0.02), 0.0)
-	for x in [-12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5]:
+	for x in [-12.5, -7.5, 7.5, 12.5, 17.5]:  # (no windows where the lifts are)
 		_window(Vector3(x, 1.75, D / 2 - 0.02), PI)
 	for z in [-9.0, -3.0, 3.0, 9.0]:
 		_window(Vector3(-W / 2 + 0.02, 1.75, z), PI / 2)
@@ -210,11 +249,11 @@ func _build_pods() -> void:
 
 
 ## One desk with monitor, PC, phone and chair. The person sits on local +Z.
-func _workstation(pos: Vector3, rot_y: float) -> void:
+func _workstation(pos: Vector3, rot_y: float, parent: Node3D = null) -> void:
 	var ws := Node3D.new()
 	ws.position = pos
 	ws.rotation.y = rot_y
-	_office.add_child(ws)
+	(parent if parent != null else _office).add_child(ws)
 
 	var desk := Desk.create(1.6, 0.8, _rng.randi() % 3, true)
 	ws.add_child(desk)
@@ -357,6 +396,8 @@ func _build_people() -> void:
 		var cluster := absf(pod.x + 14.0) < 2.0 and (absf(pod.z - 5.0) < 1.6 or absf(pod.z + 2.0) < 1.6)  # the programmers' corner
 		var meeting: bool = seat.pose == "sit_idle"
 		if not cluster and not meeting and rng.randf() > 0.65:
+			continue
+		if meeting and rng.randf() > float(seat.get("chance", 1.0)):
 			continue
 		var kind := "programmer" if (cluster or rng.randf() < 0.1) else "business"
 		var yaw: float = seat.yaw

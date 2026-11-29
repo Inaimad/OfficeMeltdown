@@ -362,6 +362,43 @@ static func _line(img: Image, a: Vector2, b: Vector2, alpha: float) -> void:
 				img.set_pixel(x + off.x, y + off.y, soft)
 
 
+static func _tile_material(key: String, c1: Color, c2: Color, grout: Color, per_side: int) -> StandardMaterial3D:
+	if not _cache.has(key):
+		var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+		var ts := 32 / per_side
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for y in 32:
+			for x in 32:
+				var c := c1 if ((x / ts) + (y / ts)) % 2 == 0 else c2
+				var v := 1.0 + rng.randf_range(-0.02, 0.02)
+				c = Color(c.r * v, c.g * v, c.b * v)
+				if x % ts == 0 or y % ts == 0:
+					c = grout
+				img.set_pixel(x, y, c)
+		img.generate_mipmaps()
+		var m := _base()
+		m.albedo_texture = ImageTexture.create_from_image(img)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE
+		_cache[key] = m
+	return _cache[key]
+
+
+static func marble() -> StandardMaterial3D:  # lobby floor, 0.5 m tiles
+	return _tile_material("marble", Color(0.88, 0.86, 0.80), Color(0.72, 0.70, 0.64), Color(0.48, 0.46, 0.42), 2)
+
+
+static func bath_tiles() -> StandardMaterial3D:  # toilets, 0.25 m tiles
+	return _tile_material("bath", Color(0.92, 0.95, 0.96), Color(0.84, 0.90, 0.94), Color(0.58, 0.64, 0.68), 4)
+
+
+static func vinyl() -> StandardMaterial3D:  # canteen floor
+	return _tile_material("vinyl", Color(0.50, 0.60, 0.54), Color(0.43, 0.53, 0.48), Color(0.30, 0.36, 0.34), 2)
+
+
 static func carpet() -> StandardMaterial3D:
 	return _textured("carpet", Color(0.28, 0.32, 0.40), 0.10, 1.0)
 

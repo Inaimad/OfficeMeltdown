@@ -12,7 +12,7 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   `dist/OfficeMeltdown-windows.zip` (contains `OfficeMeltdown.exe`, single file) — they do not build locally.
   After any gameplay/content change: run the smoke test, run `tools/export_windows.sh`, and commit the
   updated `dist/OfficeMeltdown-windows.zip` together with the code, then push.
-- Run ALL tests (smoke, people, retro) before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` , `.../people.tscn` and `.../retro.tscn`
+- Run ALL tests (smoke, people, retro, weapons, explosion, world) before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` , `.../people.tscn`, `.../retro.tscn`, `.../weapons.tscn`, `.../explosion.tscn` and `.../world.tscn`
   (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). Each must print `RESULT: ALL PASSED`. (smoke.tscn sets `level.spawn_people = false` so people do not block the line of fire.)
   `tests/gallery.tscn` renders close-ups of every prop and both weapons (useful for visual checks).
 - **Game rule: practically everything can be destroyed.** Any new decor/prop must be a `Destructible`
@@ -56,3 +56,11 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   (layers >= 1) stays crisp. Palette trap: per-channel quantisation with different level counts (6/7/6) tints greys green/purple -
   keep equal levels and a separate grey ramp. Real downscaling (SubViewport) would be faster but breaks mouse-look input scaling.
 - Smoke-test tip: freed nodes can't be passed to typed (`Node`) parameters — keep helper params untyped.
+- Building (`scripts/level/ground_floor.gd`): the ground floor is built at `Level01.GROUND_OFFSET` (x = 130) and you spawn there; lifts
+  (`Elevator`) teleport you to their partner on the open-space floor. Anything you can use with E implements
+  `interact_prompt() -> String` + `interact(player)` and must be on collision layer 1 (the Player's use-ray, REACH 2.4);
+  `Interactable` is a ready-made button. A button must **stick out of the wall** (walls are 0.2 thick) or the ray hits the wall first.
+  Keep a free lane in front of every door: a table in the doorway blocked the canteen door once. `tests/world.gd` walks through it all.
+- Gore: `Person.hit(part, amount, pos, normal, dir, dismember)`; headshots always kill, `Weapon.dismembers` (shotgun) cuts the part off.
+  `Explosion.detonate(level, origin)` processes people first (gib), then props; `blast(origin, power)` is the protocol for props.
+- Interaction ray / lambdas: never capture a node that may be freed in a Callable — bind its instance id instead.

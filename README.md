@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.6, **Doom-look prototype branch**).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.7, **Doom-look prototype branch**).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -27,7 +27,9 @@ First launch imports assets (a few seconds). That's it.
 | Space | jump |
 | Left mouse | shoot (pistol: hold to keep firing; shotgun: one blast per click, pump action) |
 | Right mouse (hold) | aim down the sights: bullets go where you aim, slight zoom, crosshair fades |
-| 1 / 2 / mouse wheel | pistol / shotgun |
+| R | reload (pistol 17 + reserve, shotgun 8 shells loaded one by one; click interrupts) |
+| E | use what you look at: open / close doors, flush toilets, turn taps, buy a drink, call and ride the lifts |
+| 1 / 2 / 0 / mouse wheel | pistol / shotgun / grenade |
 | Esc | pause menu (RESUME / QUIT) |
 
 ## Doom-look prototype (this branch)
@@ -41,6 +43,22 @@ This branch (`claude/doom-look-prototype`) tries out a Doom II-like picture on t
 
 Not done yet (needs art): real Doom palette-style colour ramps, 64x64 pixel-art textures, billboard sprites with 8 angles
 for people and props, a Doom-style status bar and hand-drawn weapon sprites.
+
+## What's new in v0.7 (this branch)
+
+- **Gore:** a headshot kills instantly. The **shotgun tears off whatever it hits** (arm, leg, head, or cuts the body in half at the
+  waist) with blood spurting from the stump; a shotgun headshot rips the head off in a **red mist** and a **blood fountain** from the neck.
+  Missing arms keep bleeding.
+- **Ammo:** pistol magazine 17 (reserve 85), shotgun tube 8 (reserve 32) — modelled on the real counterparts. **R** reloads
+  (magazine swap animation; shotgun loads shell by shell). The HUD shows `loaded / reserve`.
+- **Grenade (key 0):** left click throws it, 2.4 s fuse, it bounces. The blast tears people into pieces, wrecks props, glass and doors,
+  shakes the camera; walls shield what is behind them.
+- **The building:** you start in the **lobby** (reception, sofas, vending machine, a security guard) and must cross it to the **lifts**.
+  Off the lobby: a **corridor** with doors to the **canteen** (counter, coffee machines, fridges, tables), the **toilets** (stalls, urinals,
+  sinks, mirrors), a janitor's closet and a small office. The lifts take you up to the open-space floor (and back).
+- **E interaction:** doors swing away from you (wooden ones can be shot to splinters, glass ones shatter), flush toilets, run taps
+  (water floods the floor), vending machines drop cans, coffee machines pour; lift buttons call the cab and send it to the other floor.
+  Smash a toilet or sink and the pipe floods the room.
 
 ## What's in v0.5
 
@@ -86,11 +104,13 @@ scripts/
   characters/              look.gd (random appearance), person_model.gd (body meshes + hitbox boxes),
                            person.gd (animation, damage, ragdoll), hitbox.gd
   props/debris.gd          permanent fragments
-  level/level_01.gd        builds the office from boxes
+  level/level_01.gd        builds the open-space floor from boxes; ground_floor.gd = lobby, corridor, canteen, toilets (second floor at x = 130)
+  world/                   interactable.gd (E protocol), door.gd, elevator.gd
   ui/                      intro, main menu, HUD, pause menu, ASCII logo, UI helpers
-  util/                    Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
+  util/                    explosion.gd (grenade blast), Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
 tests/retro.tscn           retro look: chunky, 248-colour palette, F9/F10
-tests/smoke.tscn           automated gameplay smoke test (props, weapons); people.tscn = crowd, hitboxes, ragdoll
+tests/smoke.tscn           automated gameplay smoke test (props, weapons); people.tscn = crowd, hitboxes, ragdoll, gore;
+                           weapons.tscn = ammo/reload; explosion.tscn = grenade; world.tscn = rooms, doors, lifts, E use
                            gallery.tscn / people_gallery.tscn = model close-ups
 tools/export_windows.sh    builds dist/OfficeMeltdown-windows.zip
 dist/                      prebuilt Windows build
@@ -126,7 +146,11 @@ builds as depots with SteamPipe. Nothing Steam-specific is wired in yet.
 
 ```bash
 godot --rendering-driver opengl3 --path . res://tests/smoke.tscn    # props + weapons (needs a display; xvfb on CI)
-godot --rendering-driver opengl3 --path . res://tests/people.tscn   # crowd, hitboxes, ragdolls
+godot --rendering-driver opengl3 --path . res://tests/people.tscn   # crowd, hitboxes, ragdolls, gore
+godot --rendering-driver opengl3 --path . res://tests/weapons.tscn  # magazines, reload
+godot --rendering-driver opengl3 --path . res://tests/explosion.tscn # grenade
+godot --rendering-driver opengl3 --path . res://tests/world.tscn    # building, doors, lifts, E interaction
+godot --rendering-driver opengl3 --path . res://tests/retro.tscn    # retro look
 ```
 
 Walks, jumps, shoots a wall and a monitor, destroys props, opens the pause menu; exits non-zero on failure.

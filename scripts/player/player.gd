@@ -9,6 +9,9 @@ extends CharacterBody3D
 @export var air_accel := 12.0
 @export var mouse_sensitivity := 0.0022
 
+signal prompt_changed(text: String)
+
+const REACH := 2.4  # how far you can use things
 const STRIDE := 2.1  # metres per footstep
 const LAND_SPEED := 4.5  # fall speed above which landing makes a thud
 
@@ -19,6 +22,8 @@ var _stride := STRIDE * 0.6
 var _was_on_floor := true
 var _fall_speed := 0.0
 var _shake := 0.0
+var _target: Object
+var _prompt := ""
 
 @onready var head: Node3D = $Head
 @onready var _weapons: Weapons = get_node_or_null("Head/Camera3D/Weapons")
@@ -34,12 +39,38 @@ func shake(amount: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_interaction()
 	_shake = move_toward(_shake, 0.0, delta * 1.4)
 	var base := Vector3(0, 1.55, 0)
 	head.position = base + (Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.06 if _shake > 0.0 else Vector3.ZERO)
 
 
+## Looks at what is within reach; shows "[E] ..." when it can be used.
+func _update_interaction() -> void:
+	var cam := head.get_node("Camera3D") as Camera3D
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_transform.basis.z * REACH, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var text := ""
+	_target = null
+	if not hit.is_empty() and (hit.collider as Object).has_method("interact_prompt"):
+		text = (hit.collider as Object).interact_prompt()
+		if text != "":
+			_target = hit.collider
+	if text != _prompt:
+		_prompt = text
+		prompt_changed.emit(text)
+
+
+## Use whatever you are looking at (the E key).
+func interact() -> void:
+	if _target != null and is_instance_valid(_target):
+		_target.interact(self)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact"):
+		interact()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * lerpf(1.0, 0.7, _weapons.aim_amount if _weapons != null else 0.0)  # steadier while aiming
 		rotate_y(-event.relative.x * sens)

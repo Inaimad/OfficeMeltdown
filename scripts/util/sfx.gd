@@ -109,6 +109,55 @@ static func whoosh() -> AudioStreamWAV:
 	return _cached("whoosh", 0.3, 9.0, 0.0, 1.0, 44, 0.25)
 
 
+static func door() -> AudioStreamWAV:
+	return _cached("door", 0.5, 5.0, 140.0, 0.45, 51, 0.2)
+
+
+static func door_shut() -> AudioStreamWAV:
+	return _cached("door_shut", 0.18, 24.0, 90.0, 0.5, 55, 0.3)
+
+
+static func ding() -> AudioStreamWAV:
+	return _cached("ding", 1.3, 2.6, 1318.0, 0.0)
+
+
+static func rumble() -> AudioStreamWAV:
+	return _cached("rumble", 2.4, 0.15, 0.0, 1.0, 56, 0.04)
+
+
+static func flush() -> AudioStreamWAV:
+	return _cached("flush", 2.6, 0.9, 0.0, 1.0, 52, 0.45)
+
+
+static func pour() -> AudioStreamWAV:
+	return _cached("pour", 1.6, 1.6, 0.0, 1.0, 53, 0.55)
+
+
+static func clunk() -> AudioStreamWAV:
+	return _cached("clunk", 0.16, 22.0, 110.0, 0.4, 54, 0.4)
+
+
+## Running water, as a seamless loop.
+static func water_loop() -> AudioStreamWAV:
+	if not _cache.has("water_loop"):
+		var rate := 22050
+		var n := rate
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 61
+		var samples := PackedFloat32Array()
+		samples.resize(n)
+		var lp := 0.0
+		for i in n:
+			lp += 0.5 * ((rng.randf() * 2.0 - 1.0) - lp)
+			samples[i] = lp
+		var w := _to_wav(samples, 0.5, rate, true)
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = n
+		_cache["water_loop"] = w
+	return _cache["water_loop"]
+
+
 static func click() -> AudioStreamWAV:
 	return _cached("click", 0.04, 90.0, 1900.0, 0.35)
 

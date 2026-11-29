@@ -13,6 +13,8 @@ var width := 2.0
 var height := 3.0
 var health := 3
 
+var door: Node  # set when this pane is the leaf of a glass door
+
 var _cracks := 0
 
 
@@ -28,6 +30,15 @@ func _init() -> void:
 	collision_layer = 1
 	collision_mask = 1
 	add_to_group("destructible")
+
+
+func interact_prompt() -> String:
+	return door.interact_prompt() if door != null else ""
+
+
+func interact(player: Node) -> void:
+	if door != null:
+		door.interact(player)
 
 
 func take_damage(amount: int, hit_pos: Vector3, hit_normal: Vector3) -> void:

@@ -166,6 +166,70 @@ static func red_mist(parent: Node, pos: Vector3, strength := 1.0) -> void:
 	blood(parent, pos, Vector3.UP, int(40 * strength) + 10)
 
 
+## Running water from a tap (continuous; free it with queue_free). local_pos is relative to parent.
+static func water_stream(parent: Node3D, local_pos: Vector3, height := 0.25) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.position = local_pos
+	p.local_coords = false
+	p.one_shot = false
+	p.amount = 36
+	p.lifetime = 0.35
+	p.direction = Vector3.DOWN
+	p.spread = 3.0
+	p.initial_velocity_min = 0.3
+	p.initial_velocity_max = 0.9
+	p.gravity = Vector3(0, -9.8, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.0075
+	sm.height = 0.015
+	sm.radial_segments = 5
+	sm.rings = 3
+	sm.material = Mats.emissive(Color(0.7, 0.85, 1.0), 0.8)
+	p.mesh = sm
+	parent.add_child(p)
+	p.emitting = true
+	return p
+
+
+## A burst pipe: a tall jet of water that keeps going for a while and floods the floor.
+static func geyser(parent: Node, pos: Vector3, seconds := 15.0) -> void:
+	var p := _emitter(parent, pos)
+	p.one_shot = false
+	p.amount = 90
+	p.lifetime = 1.0
+	p.direction = Vector3.UP
+	p.spread = 10.0
+	p.initial_velocity_min = 3.5
+	p.initial_velocity_max = 6.0
+	p.gravity = Vector3(0, -9.8, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.012
+	sm.height = 0.024
+	sm.radial_segments = 5
+	sm.rings = 3
+	sm.material = Mats.emissive(Color(0.7, 0.85, 1.0), 0.8)
+	p.mesh = sm
+	p.custom_aabb = AABB(Vector3(-6, -1, -6), Vector3(12, 10, 12))
+	parent.add_child(p)
+	p.emitting = true
+	Fx._stop_later(parent.get_tree(), p, seconds)
+	flood(parent, pos, 1.8, seconds)
+
+
+## Water slowly spreading over the floor under `pos`.
+static func flood(parent: Node, pos: Vector3, radius: float, seconds: float) -> void:
+	var q := PhysicsRayQueryParameters3D.create(pos + Vector3(0, 0.5, 0), pos + Vector3(0, -3, 0), 1)
+	var hit := parent.get_viewport().find_world_3d().direct_space_state.intersect_ray(q)
+	var floor_y := 0.0 if hit.is_empty() else (hit.position as Vector3).y
+	var mi := MeshInstance3D.new()
+	mi.mesh = Shapes.cyl(1.0, 0.004, 24)
+	mi.material_override = Mats.glass(Color(0.45, 0.65, 0.95, 0.45))
+	mi.position = Vector3(pos.x, floor_y + 0.006, pos.z)
+	mi.scale = Vector3(0.1, 1, 0.1)
+	parent.add_child(mi)
+	parent.get_tree().create_tween().tween_property(mi, "scale", Vector3(radius, 1, radius), seconds)
+
+
 ## A puddle that stays on the floor.
 static func puddle(parent: Node, pos: Vector3, radius := 0.6, color := Color(0.45, 0.65, 0.95, 0.45)) -> void:
 	var mi := MeshInstance3D.new()
