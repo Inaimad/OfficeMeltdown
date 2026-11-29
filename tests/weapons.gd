@@ -28,6 +28,7 @@ func _key(code: Key) -> void:
 
 func _run() -> void:
 	var level: Node3D = load("res://scenes/levels/level_01.tscn").instantiate()
+	level.armed_at_start = true
 	level.spawn_people = false
 	add_child(level)
 	await _wait(0.6)

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## "Work": a spreadsheet game. Each row has a calculation; type the result into column C (digits, Backspace) and press Enter.
 ## A wrong answer buzzes and clears the cell; when every row is right the work is done (signal `finished`).
 ## Up / Down move between rows, Esc stands up from the desk (your progress is kept).
+## K (a testing shortcut) skips the whole sheet and goes straight to the finale.
 
 signal finished
 
@@ -203,7 +204,7 @@ func _build() -> void:
 	sbar.color = Color(0.86, 0.86, 0.88)
 	sbar.custom_minimum_size = Vector2(win_w, 34)
 	v.add_child(sbar)
-	_status = Ui.label("", 17, Color(0.15, 0.15, 0.18))
+	_status = Ui.label("", 16, Color(0.15, 0.15, 0.18))
 	_status.position = Vector2(12, 4)
 	sbar.add_child(_status)
 	_refresh()
@@ -250,7 +251,7 @@ func _refresh() -> void:
 		chk.add_theme_stylebox_override("normal", _style(bg))
 	_name_box.text = "C%d" % (_cur + 2)
 	_formula.text = _buffer
-	_status.text = "Ready     Done: %d/%d     Errors: %d          UP/DOWN row   ENTER confirm   ESC stand up" % [solved, ROWS, errors]
+	_status.text = "Done: %d/%d   Errors: %d      UP/DOWN row   ENTER ok   ESC leave   K skip" % [solved, ROWS, errors]
 
 
 ## Sits down at the desk and opens the sheet.
@@ -263,6 +264,10 @@ func open(player: Player) -> void:
 	is_open = true
 	visible = true
 	_finishing = false
+	if solved >= ROWS:  # a finished sheet starts over
+		solved = 0
+		errors = 0
+		_make_tasks()
 	_buffer = ""
 	_cur = _next_open(0)
 	Sfx.play_2d(self, Sfx.click(), -4.0)
@@ -352,6 +357,16 @@ func _shake() -> void:
 	tw.tween_property(_window, "position:x", x0, 0.04)
 
 
+## Testing shortcut (K): pretend all ten rows are right and go straight to the finale.
+func skip() -> void:
+	if not is_open or _finishing:
+		return
+	_finishing = true
+	_status.text = "Sheet skipped (K)."
+	close()
+	finished.emit()
+
+
 func _finish() -> void:
 	_finishing = true
 	_status.text = "All cells OK. Saving...  (this feels strange)"
@@ -376,6 +391,8 @@ func _input(event: InputEvent) -> void:
 					move(-1)
 				KEY_BACKSPACE:
 					backspace()
+				KEY_K:
+					skip()
 				KEY_ESCAPE:
 					if not _finishing:
 						close()

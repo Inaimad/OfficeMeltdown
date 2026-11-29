@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.8, **Doom-look prototype branch**).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.9, **Doom-look prototype branch**).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -44,7 +44,17 @@ This branch (`claude/doom-look-prototype`) tries out a Doom II-like picture on t
 Not done yet (needs art): real Doom palette-style colour ramps, 64x64 pixel-art textures, billboard sprites with 8 angles
 for people and props, a Doom-style status bar and hand-drawn weapon sprites.
 
-## What's new in v0.8 (this branch)
+## What's new in v0.9 (this branch)
+
+- **No weapons at the start:** you begin empty-handed; after the guard hands you the card you **hold the access card**. The weapons
+  (pistol, shotgun, grenade) are only unlocked **after the ATTACK AND DETHRONE GOD finale** (when you wake up).
+- **Test shortcut: K** in the spreadsheet skips the whole sheet and goes straight to the finale.
+- **Panic:** people who are wounded (pistol hit, lost an arm) jump up and **run away from you**, screaming, steering round walls, furniture and
+  other people, and leave a trail of blood. They keep running until they bleed out or get far away.
+- **Even more blood:** much bigger sprays, thicker jets from stumps and torn-off pieces, more stains on walls/ceiling/props, larger and
+  spreading blood pools under bodies, bigger mist clouds.
+
+## What was new in v0.8
 
 - **Mission:** start in the lobby and **talk to the security guard** (floating SECURITY tag) to get an **access card** (the lifts refuse
   you without it; kill the guard and you take it from the body). Take the lift up, **find your desk** (east wing, back row: a cactus and a
@@ -171,7 +181,7 @@ godot --rendering-driver opengl3 --path . res://tests/weapons.tscn  # magazines,
 godot --rendering-driver opengl3 --path . res://tests/explosion.tscn # grenade
 godot --rendering-driver opengl3 --path . res://tests/world.tscn    # building, doors, lifts, E interaction
 godot --rendering-driver opengl3 --path . res://tests/retro.tscn    # retro look
-godot --rendering-driver opengl3 --path . res://tests/gore.tscn     # blood, wounds, bleeding pieces
+godot --rendering-driver opengl3 --path . res://tests/gore.tscn     # blood, wounds, bleeding pieces, fleeing wounded
 godot --rendering-driver opengl3 --path . res://tests/story.tscn    # mission, conversations, spreadsheet, finale
 ```
 

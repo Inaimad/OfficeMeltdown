@@ -172,6 +172,7 @@ func wake() -> void:
 	active = false
 	if _player != null and is_instance_valid(_player):
 		_player.locked = false
+	Quest.arm()
 
 
 func _input(event: InputEvent) -> void:

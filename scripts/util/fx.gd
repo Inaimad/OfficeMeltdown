@@ -2,7 +2,7 @@ class_name Fx
 ## Cheap one-shot visual effects.
 
 const MAX_HOLES := 400
-const MAX_SPLATS := 900  # blood stains in the level (the oldest are recycled)
+const MAX_SPLATS := 1800  # blood stains in the level (the oldest are recycled)
 
 
 ## Creates a particle emitter already positioned at `pos` (world space). Always position emitters
@@ -104,7 +104,7 @@ static func splash(parent: Node, pos: Vector3) -> void:
 
 
 ## A small red spray where a bullet hits a person (kept deliberately cartoonish).
-static func blood(parent: Node, pos: Vector3, normal: Vector3, count := 12) -> void:
+static func blood(parent: Node, pos: Vector3, normal: Vector3, count := 20) -> void:
 	var p := _emitter(parent, pos)
 	p.explosiveness = 1.0
 	p.amount = count
@@ -115,8 +115,8 @@ static func blood(parent: Node, pos: Vector3, normal: Vector3, count := 12) -> v
 	p.initial_velocity_max = 3.0 if count < 30 else 6.0
 	p.gravity = Vector3(0, -9.0, 0)
 	var sm := SphereMesh.new()
-	sm.radius = 0.014
-	sm.height = 0.028
+	sm.radius = 0.02
+	sm.height = 0.04
 	sm.radial_segments = 6
 	sm.rings = 3
 	sm.material = Mats.solid(Color(0.55, 0.04, 0.04))
@@ -126,7 +126,7 @@ static func blood(parent: Node, pos: Vector3, normal: Vector3, count := 12) -> v
 
 ## A pulsing jet of blood (or anything red) from a stump; it parents to the body part so it moves with it.
 ## Position is local to `parent`; dir is a direction in the parent's space.
-static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds := 6.0, amount := 60) -> CPUParticles3D:
+static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds := 9.0, amount := 100) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.position = local_pos
 	p.local_coords = false
@@ -139,8 +139,8 @@ static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds :
 	p.initial_velocity_max = 4.6
 	p.gravity = Vector3(0, -9.8, 0)
 	var sm := SphereMesh.new()
-	sm.radius = 0.016
-	sm.height = 0.032
+	sm.radius = 0.022
+	sm.height = 0.044
 	sm.radial_segments = 6
 	sm.rings = 3
 	sm.material = Mats.solid(Color(0.6, 0.03, 0.03))
@@ -148,7 +148,8 @@ static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds :
 	p.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
 	var jet := BloodJet.new()  # the blood that lands leaves stains
 	jet.dir = dir
-	jet.interval = 0.22 if amount >= 40 else 0.34
+	jet.interval = 0.13 if amount >= 40 else 0.2
+	jet.size = 0.28
 	p.add_child(jet)
 	parent.add_child(p)
 	p.emitting = true
@@ -167,8 +168,8 @@ static func _stop_later(tree: SceneTree, p: CPUParticles3D, seconds: float) -> v
 
 ## A red cloud (a head that just turned to mist, a gibbed body).
 static func red_mist(parent: Node, pos: Vector3, strength := 1.0) -> void:
-	cloud(parent, pos, Color(0.62, 0.03, 0.03, 0.75), int(26 * strength) + 6, 0.9 * strength + 0.3, 1.8, 2.4 * strength + 0.4, 0.25)
-	blood(parent, pos, Vector3.UP, int(40 * strength) + 10)
+	cloud(parent, pos, Color(0.62, 0.03, 0.03, 0.8), int(40 * strength) + 10, 1.2 * strength + 0.4, 2.2, 2.8 * strength + 0.5, 0.25)
+	blood(parent, pos, Vector3.UP, int(70 * strength) + 20)
 
 
 ## Running water from a tap (continuous; free it with queue_free). local_pos is relative to parent.
@@ -236,12 +237,15 @@ static func flood(parent: Node, pos: Vector3, radius: float, seconds: float) -> 
 
 
 ## A puddle that stays on the floor.
-static func puddle(parent: Node, pos: Vector3, radius := 0.6, color := Color(0.45, 0.65, 0.95, 0.45)) -> void:
+static func puddle(parent: Node, pos: Vector3, radius := 0.6, color := Color(0.45, 0.65, 0.95, 0.45), grow_seconds := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Shapes.cyl(radius, 0.004, 20)
 	mi.material_override = Mats.glass(color)
-	mi.position = parent.to_local(Vector3(pos.x, 0.004, pos.z)) if parent is Node3D else pos
+	mi.position = parent.to_local(Vector3(pos.x, 0.004 + randf() * 0.002, pos.z)) if parent is Node3D else pos
 	parent.add_child(mi)
+	if grow_seconds > 0.0:  # a pool that keeps spreading under the body
+		mi.scale = Vector3(0.15, 1, 0.15)
+		mi.create_tween().tween_property(mi, "scale", Vector3.ONE, grow_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## Bullet mark, parented to what was hit so it moves with it (e.g. a toppling desk).

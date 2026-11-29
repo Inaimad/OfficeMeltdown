@@ -114,6 +114,7 @@ func _run() -> void:
 	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
 	var t0 := Time.get_ticks_msec()
 	_level = load("res://scenes/levels/level_01.tscn").instantiate()
+	_level.armed_at_start = true
 	_level.spawn_people = false  # props are tested here; people have their own test (people.tscn)
 	add_child(_level)
 	await _frames(10)

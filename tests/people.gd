@@ -65,6 +65,7 @@ func _run() -> void:
 	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
 	var t0 := Time.get_ticks_msec()
 	_level = load("res://scenes/levels/level_01.tscn").instantiate()
+	_level.armed_at_start = true
 	add_child(_level)
 	await _frames(10)
 	print("level load + 10 frames: %d ms" % (Time.get_ticks_msec() - t0))
@@ -113,6 +114,8 @@ func _run() -> void:
 	pistol.fire()
 	await _frames(2)
 	var torso_dmg := h0 - test.health
+	test.fleeing = false  # (a wounded person runs away; hold still for the next shots)
+	test.pose = "talk"
 	h0 = test.health
 	_stand(from, _spot(test, "thigh_r", Vector3(0, -0.2, 0)))
 	await _frames(3)
@@ -120,6 +123,8 @@ func _run() -> void:
 	pistol.fire()
 	await _frames(2)
 	var leg_dmg := h0 - test.health
+	test.fleeing = false
+	test.pose = "talk"
 	_check(torso_dmg > 0.5, "shooting the torso hurts (%.1f)" % torso_dmg)
 	_check(leg_dmg > 0.5 and leg_dmg < torso_dmg, "legs hurt less than the torso (%.1f)" % leg_dmg)
 	await _shot("21_after_hits")
@@ -185,11 +190,11 @@ func _run() -> void:
 
 	var fountains0 := 0
 	for c in get_tree().current_scene.find_children("*", "CPUParticles3D", true, false):
-		fountains0 += 1 if (c as CPUParticles3D).amount == 60 and (c as CPUParticles3D).emitting else 0
+		fountains0 += 1 if (c as CPUParticles3D).amount == 100 and (c as CPUParticles3D).emitting else 0
 	joints0 = get_tree().get_nodes_in_group("ragdoll_joint").size()
 	var clouds0 := 0
 	for c in get_tree().current_scene.find_children("*", "CPUParticles3D", true, false):
-		clouds0 += 1 if (c as CPUParticles3D).amount >= 30 and (c as CPUParticles3D).amount != 60 else 0
+		clouds0 += 1 if (c as CPUParticles3D).amount == 50 else 0
 	var c1: Person = alive[2]
 	var c1_pos := c1.global_position
 	c1.hit("head", 1.0, _spot(c1, "head", Vector3(0, 0.1, 0)), Vector3.UP, dirv, true)
@@ -197,8 +202,8 @@ func _run() -> void:
 	var fountains1 := 0
 	var clouds1 := 0
 	for c in get_tree().current_scene.find_children("*", "CPUParticles3D", true, false):
-		fountains1 += 1 if (c as CPUParticles3D).amount == 60 and (c as CPUParticles3D).emitting else 0
-		clouds1 += 1 if (c as CPUParticles3D).amount >= 30 and (c as CPUParticles3D).amount != 60 else 0
+		fountains1 += 1 if (c as CPUParticles3D).amount == 100 and (c as CPUParticles3D).emitting else 0
+		clouds1 += 1 if (c as CPUParticles3D).amount == 50 else 0
 	_check(not is_instance_valid(c1) or c1.dead, "a shotgun headshot kills")
 	_check(get_tree().get_nodes_in_group("ragdoll_joint").size() == joints0 + 9, "the head is torn off (9 of 10 joints)")
 	_check(fountains1 > fountains0, "blood fountains from the neck (%d running)" % fountains1)

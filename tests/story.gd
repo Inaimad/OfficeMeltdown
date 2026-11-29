@@ -66,6 +66,14 @@ func _run() -> void:
 	_check(Quest.objective().contains("GUARD"), "the objective says so (%s)" % Quest.objective())
 	_check(Quest.guard != null and Quest.desk != null, "the guard and your desk exist")
 	_check(dlg != null and ss != null and finale != null, "conversation box, spreadsheet and finale are in the level")
+	var pistol: Pistol = weapons.get_node("Pistol")
+	var shotgun: Shotgun = weapons.get_node("Shotgun")
+	var grenade: GrenadeWeapon = weapons.get_node("Grenade")
+	_check(not Quest.armed and not pistol.visible and not shotgun.visible and not grenade.visible and not pistol.active, "at the start you have no weapon")
+	weapons.select(1)
+	_check(not shotgun.visible and not shotgun.active, "(selecting one does nothing)")
+	weapons.select(0)
+	_check(not weapons._card.visible, "and no card yet either")
 	await _wait(0.3)
 	await _shot("80_start_lobby")
 
@@ -111,6 +119,9 @@ func _run() -> void:
 	dlg.choose(1)  # bye
 	await _frames(2)
 	_check(not dlg.is_open and not _player.locked, "the conversation ends and you can move again")
+	_check(weapons._card.visible and not pistol.visible, "the access card is in your hand (still no weapon)")
+	await _wait(0.8)
+	await _shot("81b_card_in_hand")
 
 	# --- others have something to say too
 	var worker: Person = null
@@ -156,7 +167,6 @@ func _run() -> void:
 			monitor = c
 	weapons.force_aim = true
 	weapons.infinite_ammo = true
-	var pistol: Pistol = weapons.get_node("Pistol")
 	_stand(chair_side, monitor.global_position + Vector3(0, 0.39, 0))
 	var shots := 0
 	while is_instance_valid(monitor) and monitor.health > 0 and shots < 6:
@@ -233,6 +243,11 @@ func _run() -> void:
 	_check(finale._waking, "after a while Enter wakes you up")
 	await _wait(3.0)
 	_check(not finale.active and not _player.locked, "back in the office")
+	_check(Quest.armed and pistol.visible and pistol.active and not weapons._card.visible, "after the finale the weapons are unlocked (card put away)")
+	weapons.select(1)
+	_check(shotgun.visible and not pistol.visible, "and you can switch between them")
+	await _wait(0.8)
+	await _shot("91_armed")
 
 	# --- the guard after all that
 	Quest.guard = g
@@ -241,6 +256,18 @@ func _run() -> void:
 	await _frames(2)
 	_check(dlg.is_open and dlg.current_text().contains("different"), "the guard notices the change (%s)" % dlg.current_text().left(24))
 	dlg.close()
+
+	# --- the K shortcut: skip the spreadsheet and go straight to the finale
+	Quest.stage = Quest.Stage.WORK
+	Quest.start_work(_player)
+	await _frames(2)
+	_check(ss.is_open and ss.solved == 0, "a new sheet opens")
+	_key(ss, KEY_K)
+	await _frames(2)
+	_check(not ss.is_open and Quest.stage == Quest.Stage.DONE and finale.active, "K skips the sheet and goes straight to the finale")
+	finale.wake()
+	await _wait(3.0)
+	_check(not finale.active and not _player.locked, "and back again")
 
 	print("RESULT: ", "ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	get_tree().quit(_failures)

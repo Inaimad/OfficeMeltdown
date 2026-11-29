@@ -73,3 +73,7 @@ Owner works on Windows and macOS. See README.md for layout and controls.
 - Blood (`Fx.splat/splatter/spray_marks/wound`, `BloodJet`, `Mats.blood`): stains are quads parented to whatever they hit (so they move with props/people),
   max `Fx.MAX_SPLATS`, oldest recycled; `Fx.fountain` carries a `BloodJet` that traces drop arcs (so blood lands where it would). Wounds are stored on the
   `Person` (`_wounds`) and re-created on the ragdoll bodies in `_make_body`. Never pass a zero normal to `Basis.looking_at`.
+- Weapons are locked until `Quest.armed` (set by the finale's `wake()` via `Quest.arm()`): `Weapons._apply()` decides what is in your hands (nothing, the
+  `CardView` access card, or the selected weapon). Tests that shoot/switch weapons must set `level.armed_at_start = true` before `add_child(level)`
+  (`Weapon.fire()` itself works without it). In the spreadsheet K skips straight to the finale (a testing shortcut the owner asked for - keep it).
+- Wounded people flee (`Person._panic/_flee`, pose "run"); a test that shoots the same person several times must reset `fleeing`/`pose` between shots.

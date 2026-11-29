@@ -7,7 +7,7 @@ var dir := Vector3.UP  # spray direction in the emitter's space
 var speed_min := 2.2
 var speed_max := 4.6
 var spread_deg := 14.0
-var interval := 0.22
+var interval := 0.13
 var size := 0.22
 var _acc := randf() * 0.2
 
@@ -21,4 +21,5 @@ func _process(delta: float) -> void:
 		return
 	_acc = 0.0
 	var world_dir := (em.global_transform.basis * dir).normalized()
-	Fx.spray_marks(get_tree().current_scene, global_position, world_dir, speed_min, speed_max, spread_deg, size)
+	for i in 2:
+		Fx.spray_marks(get_tree().current_scene, global_position, world_dir, speed_min, speed_max, spread_deg, size)

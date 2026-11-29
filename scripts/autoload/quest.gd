@@ -13,6 +13,7 @@ var stage := Stage.TALK_TO_GUARD
 var has_card := false
 var desk: Node3D  # the workstation that is yours
 var guard: Person
+var armed := false  # weapons stay locked until the finale is over
 
 
 func reset() -> void:
@@ -20,6 +21,22 @@ func reset() -> void:
 	has_card = false
 	desk = null
 	guard = null
+	armed = false
+	changed.emit()
+
+
+func set_armed(v: bool) -> void:
+	armed = v
+	changed.emit()
+
+
+## After the finale: the weapons are yours.
+func arm() -> void:
+	if armed:
+		return
+	armed = true
+	Sfx.play_2d(self, Sfx.pump(), -2.0)
+	toast.emit("WEAPONS UNLOCKED   1 PISTOL   2 SHOTGUN   0 GRENADE")
 	changed.emit()
 
 
@@ -31,7 +48,7 @@ func objective() -> String:
 			return "TAKE THE LIFT TO THE OPEN SPACE AND FIND YOUR DESK (CACTUS, PINK NOTE)"
 		Stage.WORK:
 			return "SIT DOWN AT YOUR DESK: LOOK AT IT AND PRESS E TO START WORKING"
-	return "MISSION COMPLETE. WHATEVER JUST HAPPENED."
+	return "MISSION COMPLETE. WHATEVER JUST HAPPENED. (THE WEAPONS ARE YOURS NOW)"
 
 
 func give_card() -> void:

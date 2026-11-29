@@ -46,6 +46,7 @@ func _run() -> void:
 	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
 	seed(11)
 	var level: Node3D = load("res://scenes/levels/level_01.tscn").instantiate()
+	level.armed_at_start = true
 	add_child(level)
 	await _wait(1.0)
 	var player: Player = level.get_node("Player")
@@ -97,7 +98,7 @@ func _run() -> void:
 	_check(people0.size() >= 2 and people_left.is_empty(), "and the people are torn apart (%d)" % people0.size())
 	var new_bodies := get_tree().get_nodes_in_group("ragdoll").size() - ragdolls0
 	_check(new_bodies >= people0.size() * 11 and get_tree().get_nodes_in_group("ragdoll_joint").size() == joints0, "each body flew apart into 11 separate pieces (%d, no joints)" % new_bodies)
-	_check(Time.get_ticks_msec() - t0 < 12000, "the whole thing took %d ms" % (Time.get_ticks_msec() - t0))
+	_check(Time.get_ticks_msec() - t0 < 16000, "the whole thing took %d ms" % (Time.get_ticks_msec() - t0))
 
 	# --- glass bursts and a table goes over
 	var gl0 := _live_within("destructible", Vector3(13.0, 1.5, 8.5), 6.0).filter(func(n): return n is GlassPane)

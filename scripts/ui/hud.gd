@@ -34,6 +34,7 @@ var _fade: ColorRect
 var _objective: Label
 var _toast: Label
 var _toast_time := 0.0
+var _hint_tween: Tween
 
 
 func _ready() -> void:
@@ -89,12 +90,22 @@ func _ready() -> void:
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
 	_toast.position.y += 70
 
-	_hint = Ui.label("WASD - MOVE   SPACE - JUMP   LMB SHOOT  RMB AIM  R RELOAD  E USE  1/2/0 WEAPON", 18)
+	_hint = Ui.label("WASD - MOVE   SPACE - JUMP   E - USE / TALK", 18)
 	root.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
-	var tw := create_tween()
-	tw.tween_interval(10.0)
-	tw.tween_property(_hint, "modulate:a", 0.0, 1.5)
+	set_hint(_hint.text, 10.0)
+
+
+## The controls line at the bottom; fades out after a while.
+func set_hint(text: String, seconds := 10.0) -> void:
+	_hint.text = text
+	_hint.modulate.a = 1.0
+	if _hint_tween != null:
+		_hint_tween.kill()
+	_hint_tween = create_tween()
+	_hint_tween.tween_interval(seconds)
+	_hint_tween.tween_property(_hint, "modulate:a", 0.0, 1.5)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
 
 
 func _process(delta: float) -> void:

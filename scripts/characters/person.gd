@@ -13,6 +13,7 @@ signal killed(who: Node)
 const DMG_SCALE := 6.0  # weapon damage -> person health
 const ZONE_MULT := {"head": 3.0, "torso": 1.0, "arm": 0.5, "leg": 0.6}
 const SEAT_HIP_Y := 0.60
+const FLEE_SPEED := 4.6  # a panicked run, m/s
 const ZONES := {
 	"hips": "torso", "torso": "torso", "head": "head",
 	"arm_l": "arm", "fore_l": "arm", "arm_r": "arm", "fore_r": "arm",
@@ -52,7 +53,12 @@ var _bleed := 0.0  # health lost per second after losing a limb
 var npc_id := ""  # which conversation tree this person has (empty = silent)
 var npc_name := ""
 var talking := false  # in conversation with the player: stands still and faces them
+var fleeing := false  # was hurt: runs away from the player
 var _tag: Label3D
+var _flee_dir := Vector3.ZERO
+var _flee_t := 0.0
+var _scream_cd := 0.0
+var _trail_cd := 0.0
 var _wounds: Array[Dictionary] = []  # blood stains on the body {part, pos, normal, size, variant}
 
 
@@ -152,7 +158,9 @@ func _process(delta: float) -> void:
 	if talking and mode != Mode.SIT and _player != null and is_instance_valid(_player):
 		var to := _player.global_position - global_position
 		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), delta * 4.0)
-	if mode == Mode.WALK and not talking:
+	if fleeing:
+		_flee(delta)
+	elif mode == Mode.WALK and not talking:
 		_walk(delta)
 	_apply_pose(delta)
 	_track_player(delta)
@@ -203,6 +211,19 @@ func _apply_pose(_delta: float) -> void:
 			_rot("arm_r", sin(ph) * 0.45 * k, 0.0, -0.07)
 			_rot("fore_l", -0.25 - maxf(0.0, sin(ph)) * 0.3 * k)
 			_rot("fore_r", -0.25 - maxf(0.0, -sin(ph)) * 0.3 * k)
+		"run":  # panicked sprint: leaning forward, knees high, arms pumping
+			var ph := _gait
+			hips.position = Vector3(0, d.hip_y - 0.05 * s + absf(sin(ph)) * 0.05 * s, 0)
+			hips.rotation = Vector3(0, sin(ph) * 0.12, 0)
+			_rot("torso", 0.3 + breathe * 0.01 - flinch * 0.2, -sin(ph) * 0.14)
+			_rot("thigh_l", sin(ph) * 1.0)
+			_rot("thigh_r", -sin(ph) * 1.0)
+			_rot("shin_l", 0.2 + maxf(0.0, -sin(ph + 0.6)) * 1.5)
+			_rot("shin_r", 0.2 + maxf(0.0, sin(ph + 0.6)) * 1.5)
+			_rot("arm_l", -sin(ph) * 0.95, 0.0, 0.12)
+			_rot("arm_r", sin(ph) * 0.95, 0.0, -0.12)
+			_rot("fore_l", -1.15 - maxf(0.0, sin(ph)) * 0.4)
+			_rot("fore_r", -1.15 - maxf(0.0, -sin(ph)) * 0.4)
 		_:  # standing variants
 			hips.position = Vector3(0, d.hip_y, 0)
 			hips.rotation = Vector3(0, 0, sin(_t * 0.7 + _phase) * 0.018)
@@ -271,6 +292,83 @@ func _track_player(delta: float) -> void:
 	head.rotation.x = lerpf(head.rotation.x, 0.12 if pose == "sit" else 0.0, delta * 3.0)
 
 
+# --- panic -------------------------------------------------------------------------------------
+
+## Hurt but alive: jump up and run away from the player (steering around walls, furniture and other people).
+func _panic() -> void:
+	if fleeing or dead:
+		return
+	fleeing = true
+	talking = false
+	pose = "run"
+	_flee_t = 0.0
+	_gait = 0.0
+	_scream_cd = 0.2
+
+
+func _flee(delta: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var away := global_position - _player.global_position
+	away.y = 0.0
+	if away.length() > 40.0:  # far enough: catch your breath
+		fleeing = false
+		pose = "stand"
+		mode = Mode.STAND
+		return
+	_flee_t -= delta
+	if _flee_t <= 0.0:
+		_flee_t = 0.2
+		_flee_dir = _pick_flee_dir(away.normalized() if away.length() > 0.05 else Vector3.BACK)
+	rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), delta * 9.0)
+	global_position += _flee_dir * FLEE_SPEED * delta
+	_gait += delta * FLEE_SPEED * 2.4
+	var level := get_tree().current_scene
+	_scream_cd -= delta
+	if _scream_cd <= 0.0:
+		_scream_cd = randf_range(1.6, 3.0)
+		Sfx.play_3d(level, Sfx.grunt(), global_position + Vector3(0, 1.5, 0), -1.0, _voice() * randf_range(1.5, 1.85))
+	_trail_cd -= delta
+	if _trail_cd <= 0.0 and (_wounds.size() > 0 or _bleed > 0.0):  # a trail of blood on the floor
+		_trail_cd = 0.3
+		Fx.splatter(level, global_position + Vector3(0, 0.4, 0), Vector3.DOWN, 2, 1.1, 25.0, 0.3)
+
+
+## The heading closest to "straight away from the player" that is not blocked.
+func _pick_flee_dir(base: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var excl: Array[RID] = []
+	for hb in _hitboxes:
+		if is_instance_valid(hb):
+			excl.append(hb.get_rid())
+	var side := 1.0 if sin(_phase) > 0.0 else -1.0
+	var best := base
+	var best_free := -1.0
+	for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, 3.14]:
+		var dir := base.rotated(Vector3.UP, a * side)
+		var free := _free_distance(space, excl, dir)
+		if free >= 1.6:
+			return dir
+		if free > best_free:
+			best_free = free
+			best = dir
+	return best
+
+
+func _free_distance(space: PhysicsDirectSpaceState3D, excl: Array[RID], dir: Vector3) -> float:
+	var worst := 2.0
+	var side := dir.cross(Vector3.UP).normalized() * 0.28
+	for h in [0.45, 1.05]:
+		for off in [Vector3.ZERO, side, -side]:
+			var from: Vector3 = global_position + Vector3(0, h, 0) + off
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * 2.0, 1)
+			q.exclude = excl
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				worst = minf(worst, from.distance_to(hit.position))
+	return worst
+
+
 # --- talking ------------------------------------------------------------------------------------
 
 func interact_prompt() -> String:
@@ -310,8 +408,8 @@ func hit(part: String, amount: float, pos: Vector3, normal: Vector3, dir := Vect
 		return
 	var zone: String = ZONES[part]
 	var level := get_tree().current_scene
-	Fx.blood(level, pos, normal)
-	Fx.splatter(level, pos, dir if dir.length() > 0.01 else -normal, 16 if dismember else 5, 4.0 if dismember else 3.0, 38.0, 0.34 if dismember else 0.22)
+	Fx.blood(level, pos, normal, 30 if dismember else 18)
+	Fx.splatter(level, pos, dir if dir.length() > 0.01 else -normal, 36 if dismember else 11, 5.0 if dismember else 3.5, 40.0, 0.46 if dismember else 0.3)
 	_flinch = 1.0
 	if _grunt_cd <= 0.0:
 		_grunt_cd = 0.45
@@ -320,10 +418,12 @@ func hit(part: String, amount: float, pos: Vector3, normal: Vector3, dir := Vect
 		Sfx.play_3d(level, Sfx.splat(), pos, 0.0, randf_range(0.8, 1.2))
 		_dismember(part, pos, dir)
 		return
-	_add_wound(part, pos, normal, randf_range(0.07, 0.12) * (1.0 + amount * 0.04))
+	_add_wound(part, pos, normal, randf_range(0.08, 0.14) * (1.0 + amount * 0.04))
 	health -= amount * DMG_SCALE * ZONE_MULT[zone]
 	if zone == "head" or health <= 0.0:
 		_die(-normal * 3.0, pos)
+	else:
+		_panic()  # wounded: run for it
 
 
 ## A permanent blood stain on the body part that was hit (it follows the animation, and stays on the corpse).
@@ -354,7 +454,7 @@ func _dismember(part: String, pos: Vector3, dir: Vector3) -> void:
 			_add_stump(parent_key, part)
 			var bodies := _die(push, pos, [part])
 			if bodies.has(part):
-				Fx.fountain(bodies[part], Vector3.ZERO, Vector3.UP, 3.0, 26)
+				Fx.fountain(bodies[part], Vector3.ZERO, Vector3.UP, 5.0, 44)
 		_:  # torso / hips: cut in half at the waist
 			_add_stump_at("hips", (_pivots.torso as Node3D).position, Vector3.UP)
 			_add_stump_at("torso", Vector3.ZERO, Vector3.DOWN)
@@ -366,11 +466,11 @@ func _decapitate(pos: Vector3, push: Vector3) -> void:
 	var level := get_tree().current_scene
 	var head: Node3D = _pivots.head
 	Fx.red_mist(level, head.global_position + Vector3(0, 0.1 * look.height, 0), 1.0)
-	Fx.splatter(level, head.global_position, Vector3.UP, 18, 4.0, 80.0, 0.38)  # sprays the ceiling and walls
-	_add_stump("torso", "head", 8.0)
+	Fx.splatter(level, head.global_position, Vector3.UP, 42, 4.5, 85.0, 0.5)  # sprays the ceiling and walls
+	_add_stump("torso", "head", 12.0)
 	var bodies := _die(push, pos, ["head"])
 	if bodies.has("head"):
-		Fx.fountain(bodies.head, Vector3.ZERO, Vector3.DOWN, 2.5, 26)  # the head bleeds from the neck too
+		Fx.fountain(bodies.head, Vector3.ZERO, Vector3.DOWN, 4.0, 44)  # the head bleeds from the neck too
 		(bodies.head as RigidBody3D).linear_velocity = push * 1.4 + Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1))
 		(bodies.head as RigidBody3D).angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
 
@@ -391,12 +491,14 @@ func _sever_arm(key: String, push: Vector3) -> void:
 	(_pivots[key] as Node3D).queue_free()
 	(bodies[key] as RigidBody3D).linear_velocity = push
 	(bodies[key] as RigidBody3D).angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
-	Fx.fountain(bodies[key], Vector3.ZERO, Vector3.UP, 3.0, 26)  # the severed arm bleeds as it tumbles
+	Fx.fountain(bodies[key], Vector3.ZERO, Vector3.UP, 5.0, 44)  # the severed arm bleeds as it tumbles
 	Person._freeze_later(get_tree(), bodies.values())
 	_bleed += 6.0
 	health -= 8.0
 	if health <= 0.0:
 		_die(push, global_position + Vector3(0, 1.0, 0))
+	else:
+		_panic()
 
 
 ## A grenade: every part flies off in a different direction.
@@ -406,9 +508,9 @@ func gib(origin: Vector3) -> void:
 	var level := get_tree().current_scene
 	var centre := global_position + Vector3(0, 1.0 * look.height, 0)
 	Fx.red_mist(level, centre, 1.6)
-	Fx.splatter(level, centre, Vector3.ZERO, 48, 6.5, 180.0, 0.5)  # the whole neighbourhood gets sprayed
+	Fx.splatter(level, centre, Vector3.ZERO, 120, 8.0, 180.0, 0.62)  # the whole neighbourhood gets sprayed
 	Sfx.play_3d(level, Sfx.splat(), centre, 3.0, 0.7)
-	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 0.9, Color(0.42, 0.03, 0.03, 0.85))
+	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 1.6, Color(0.42, 0.03, 0.03, 0.85), 6.0)
 	killed.emit(self)
 	var bodies := _ragdoll(Vector3.ZERO, PARENTS.keys())
 	for k in bodies:
@@ -417,7 +519,7 @@ func gib(origin: Vector3) -> void:
 		away.y = 0.0
 		b.linear_velocity = away.normalized() * randf_range(4.0, 9.0) + Vector3(0, randf_range(2.5, 6.0), 0)
 		b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
-		Fx.fountain(b, (_model.boxes[k] as Dictionary).center, Vector3.UP, 4.5, 20)  # every torn-off piece spurts blood as it flies
+		Fx.fountain(b, (_model.boxes[k] as Dictionary).center, Vector3.UP, 6.0, 34)  # every torn-off piece spurts blood as it flies
 
 
 static func _subtree(key: String) -> Array:
@@ -429,13 +531,13 @@ static func _subtree(key: String) -> Array:
 
 
 ## Blood fountain at the point where `child` joined `parent` (pointing away from the body).
-func _add_stump(parent_key: String, child_key: String, seconds := 6.0) -> void:
+func _add_stump(parent_key: String, child_key: String, seconds := 9.0) -> void:
 	var child: Node3D = _pivots[child_key]
 	var dir := child.transform.basis * (Vector3.UP if child_key == "head" else Vector3.DOWN)
 	_add_stump_at(parent_key, child.position, dir.normalized(), seconds)
 
 
-func _add_stump_at(parent_key: String, local_pos: Vector3, dir: Vector3, seconds := 6.0) -> void:
+func _add_stump_at(parent_key: String, local_pos: Vector3, dir: Vector3, seconds := 9.0) -> void:
 	var parent: Node3D = _pivots[parent_key]
 	var em := Fx.fountain(parent, local_pos, dir, seconds)
 	_stumps.append({"node": em, "parent": parent_key})
@@ -443,8 +545,8 @@ func _add_stump_at(parent_key: String, local_pos: Vector3, dir: Vector3, seconds
 
 func _die(push: Vector3, pos: Vector3, cuts: Array = []) -> Dictionary:
 	var level := get_tree().current_scene
-	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 0.55, Color(0.42, 0.03, 0.03, 0.85))
-	Fx.splatter(level, global_position + Vector3(0, 0.6, 0), Vector3.ZERO, 10, 2.2, 180.0, 0.3)
+	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 1.05, Color(0.42, 0.03, 0.03, 0.85), 5.0)
+	Fx.splatter(level, global_position + Vector3(0, 0.6, 0), Vector3.ZERO, 24, 2.6, 180.0, 0.42)
 	Sfx.play_3d(level, Sfx.grunt(), pos, 0.0, _voice() * 0.8)
 	killed.emit(self)
 	return _ragdoll(push, cuts)

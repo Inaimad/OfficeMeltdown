@@ -16,6 +16,7 @@ const PILLAR_Z := [-5.5, 1.5]
 const MY_POD := Vector2(10.0, -9.0)  # the pod with your desk: east wing, back row
 
 @export var spawn_people := true  # tests turn this off to keep the line of fire clear
+@export var armed_at_start := false  # normally you have no weapon until the finale; tests start armed
 
 var _rng := RandomNumberGenerator.new()
 var _seats: Array[Dictionary] = []  # every chair a worker can sit on
@@ -25,6 +26,7 @@ var ground: GroundFloor
 var elevators: Array[Elevator] = []
 var _office: Node3D
 var _total := 0
+var _was_unarmed := true
 var _broken := 0
 
 @onready var _hud: CanvasLayer = $HUD
@@ -35,6 +37,7 @@ func _ready() -> void:
 	_rng.seed = 1993
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Quest.reset()
+	Quest.set_armed(armed_at_start)
 
 	_office = Node3D.new()
 	_office.name = "Office"
@@ -71,9 +74,19 @@ func _ready() -> void:
 
 func _on_quest_changed() -> void:
 	_hud.set_objective(Quest.objective())
+	if Quest.armed:
+		_hud.set_weapon(_weapons.current().display_name)
+		if _was_unarmed:
+			_hud.set_hint("LMB SHOOT   RMB AIM   R RELOAD   1/2/0 WEAPON   E USE", 9.0)
+	_was_unarmed = not Quest.armed
 
 
 func _process(_delta: float) -> void:
+	if not Quest.armed:  # empty-handed (or just the card)
+		_hud.set_ammo("", false)
+		_hud.set_crosshair(0.0, 1.0)
+		_hud.set_weapon("ACCESS CARD" if Quest.has_card else "")
+		return
 	var w := _weapons.current()
 	_hud.set_ammo(w.ammo_text(), w.mag_size > 0 and w.ammo <= 0 and not w.reloading)
 	_hud.set_crosshair(_weapons.crosshair_radius(get_viewport().get_visible_rect().size.y), _weapons.aim_amount)
@@ -105,7 +118,7 @@ func _build_building() -> void:
 
 func _on_chair_destroyed(_chair: Node, person_id: int) -> void:
 	var who := instance_from_id(person_id) as Person  # null if they were gibbed meanwhile
-	if who != null and not who.dead:
+	if who != null and not who.dead and not who.fleeing:  # somebody who already ran off is not on it any more
 		who.knock_down()
 
 

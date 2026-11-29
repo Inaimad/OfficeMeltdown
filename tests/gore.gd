@@ -58,6 +58,7 @@ func _run() -> void:
 	seed(7)  # the stains use the global random generator
 	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
 	var level: Node3D = load("res://scenes/levels/level_01.tscn").instantiate()
+	level.armed_at_start = true
 	level.spawn_people = false
 	add_child(level)
 	await _wait(0.5)
@@ -130,6 +131,34 @@ func _run() -> void:
 	_view(Vector3(-4, 1.6, -9.0), Vector3(-4, 0.8, -13))
 	await _wait(0.2)
 	await _shot("71_grenade_gore")
+
+	# --- the wounded run away from the player
+	player.global_position = Vector3(0, 0.05, -4.0)
+	player.velocity = Vector3.ZERO
+	var runner := _person(Vector3(0, 0, -7.0), PI)
+	var sitter := Person.create(Look.random(_rng, "business"), Person.Mode.SIT, "sit")
+	sitter.position = Vector3(6, 0, -6.5)
+	add_child(sitter)
+	var lopped := _person(Vector3(-6, 0, -6.5), PI)
+	await _wait(0.4)
+	var d0 := runner.global_position.distance_to(player.global_position)
+	runner.hit("torso", 1.0, (runner._pivots.torso as Node3D).global_position + Vector3(0, 0, -0.2), Vector3(0, 0, -1), Vector3(0, 0, 1), false)
+	sitter.hit("torso", 1.0, (sitter._pivots.torso as Node3D).global_position + Vector3(0, 0, -0.2), Vector3(0, 0, -1), Vector3(0, 0, 1), false)
+	lopped.hit("fore_l", 3.0, (lopped._pivots.fore_l as Node3D).global_position + Vector3(0, 0, -0.1), Vector3(0, 0, -1), Vector3(0, 0, 1), true)
+	_check(runner.fleeing and runner.pose == "run" and not runner.dead, "a wounded person starts running")
+	_check(sitter.fleeing and lopped.fleeing and not lopped.dead, "so does one who was sitting, and one who just lost an arm")
+	var floor_before := _splats()
+	await _wait(1.6)
+	var d1 := runner.global_position.distance_to(player.global_position)
+	_check(d1 > d0 + 3.5, "they run away from the player (%.1f m -> %.1f m)" % [d0, d1])
+	_check((sitter._pivots.hips as Node3D).position.y > Person.SEAT_HIP_Y + 0.15, "the one who was sitting has stood up")
+	_check(_splats() > floor_before + 10, "leaving a trail of blood")
+	_view(Vector3(1.0, 1.7, -4.5), Vector3(-1.0, 0.9, -13.0))
+	await _wait(0.1)
+	await _shot("72_fleeing")
+	await _wait(5.0)
+	_check(runner.global_position.z > -13.85 and runner.global_position.z < 0.0 and absf(runner.global_position.x) < 20.0, "and they run along the walls, not through them (%s)" % runner.global_position)
+	_check(runner.global_position.distance_to(Vector3(0, 0, -7.0)) > 7.0, "they covered a lot of ground, steering round the corners (%.0f m from the start)" % runner.global_position.distance_to(Vector3(0, 0, -7.0)))
 
 	print("RESULT: ", "ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	get_tree().quit(_failures)

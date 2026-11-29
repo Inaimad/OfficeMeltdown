@@ -60,6 +60,7 @@ func _ready() -> void:
 	cam.fov = 72.0
 	cam.position = Vector3(0, 1.5, 0)
 	cam.rotation = Vector3.ZERO
+	Quest.set_armed(true)
 	var holder := Weapons.new()
 	holder.add_child(Pistol.new())
 	holder.add_child(Shotgun.new())

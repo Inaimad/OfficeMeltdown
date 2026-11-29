@@ -3,6 +3,7 @@ extends Node3D
 ## Keeps the player's weapons, switches between them (keys 1 / 2 or the mouse wheel) and handles
 ## aiming down the sights (hold the right mouse button): the weapon glides to the centre of the
 ## screen and the camera zooms in slightly.
+## Until the mission hands you the weapons (Quest.armed) all of them stay put away; you hold the access card instead.
 
 signal weapon_changed(display_name: String)
 
@@ -16,6 +17,9 @@ var _weapons: Array[Weapon] = []
 var _index := 0
 var _camera: Camera3D
 var _base_fov := 72.0
+var _card: CardView
+var _was_armed := false
+var _had_card := false
 
 
 func _ready() -> void:
@@ -25,7 +29,32 @@ func _ready() -> void:
 	for c in get_children():
 		if c is Weapon:
 			_weapons.append(c)
+	_card = CardView.new()
+	add_child(_card)
+	Quest.changed.connect(_on_quest_changed)
 	select(0)
+
+
+func _on_quest_changed() -> void:
+	_apply()
+
+
+## Shows the right thing in your hands: nothing, the access card, or the selected weapon.
+func _apply() -> void:
+	if _weapons.is_empty():
+		return
+	var on := Quest.armed
+	for k in _weapons.size():
+		_weapons[k].active = on and k == _index
+		_weapons[k].visible = on and k == _index
+	var card_on := not on and Quest.has_card
+	if card_on and not _had_card:
+		_card.raise()
+	_card.visible = card_on
+	_had_card = card_on
+	if on and not _was_armed:
+		_weapons[_index].position = _weapons[_index].rest_pos + Vector3(0, -0.35, 0)  # the weapon is brought up
+	_was_armed = on
 
 
 func _process(delta: float) -> void:
@@ -35,7 +64,7 @@ func _process(delta: float) -> void:
 
 
 func _aim_wanted() -> bool:
-	return force_aim or (Input.is_action_pressed("aim") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+	return force_aim or (Quest.armed and Input.is_action_pressed("aim") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 
 
 func current() -> Weapon:
@@ -57,16 +86,14 @@ func select(i: int) -> void:
 	if _weapons[_index] != null:
 		_weapons[_index].cancel_reload()
 	_index = i
-	for k in _weapons.size():
-		_weapons[k].active = (k == i)
-		_weapons[k].visible = (k == i)
+	_apply()
 	_weapons[i].position = _weapons[i].rest_pos + Vector3(0, -0.35, 0)  # raise animation
 	weapon_changed.emit(_weapons[i].display_name)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Player
-	if player != null and player.locked:
+	if (player != null and player.locked) or not Quest.armed:
 		return
 	if event.is_action_pressed("weapon_1"):
 		select(0)
