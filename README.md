@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.5).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.6, **Doom-look prototype branch**).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -29,6 +29,18 @@ First launch imports assets (a few seconds). That's it.
 | Right mouse (hold) | aim down the sights: bullets go where you aim, slight zoom, crosshair fades |
 | 1 / 2 / mouse wheel | pistol / shotgun |
 | Esc | pause menu (RESUME / QUIT) |
+
+## Doom-look prototype (this branch)
+
+This branch (`claude/doom-look-prototype`) tries out a Doom II-like picture on top of the same game:
+
+- **Chunky pixels** (about 200 rows, like 320x200 Doom), a **limited 248-colour palette** (6x6x6 cube + 32 greys),
+  a light ordered dither, brightness in **bands** and **distance fog** that darkens the far end of the office
+- **F9** switches the look on/off (to compare with the modern look), **F10** cycles the pixel size (200 / 144 / 360 rows)
+- It is a post-process over the finished 3D image (`scripts/ui/retro_post.gd`); the HUD and menus stay crisp on top
+
+Not done yet (needs art): real Doom palette-style colour ramps, 64x64 pixel-art textures, billboard sprites with 8 angles
+for people and props, a Doom-style status bar and hand-drawn weapon sprites.
 
 ## What's in v0.5
 
@@ -77,6 +89,7 @@ scripts/
   level/level_01.gd        builds the office from boxes
   ui/                      intro, main menu, HUD, pause menu, ASCII logo, UI helpers
   util/                    Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
+tests/retro.tscn           retro look: chunky, 248-colour palette, F9/F10
 tests/smoke.tscn           automated gameplay smoke test (props, weapons); people.tscn = crowd, hitboxes, ragdoll
                            gallery.tscn / people_gallery.tscn = model close-ups
 tools/export_windows.sh    builds dist/OfficeMeltdown-windows.zip

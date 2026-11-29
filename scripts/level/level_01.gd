@@ -85,6 +85,9 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	var post := RetroPost.new()  # the Doom-style look (F9 toggles it)
+	add_child(post)
+	post.setup(env)
 
 
 func _build_shell() -> void:

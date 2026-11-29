@@ -5,11 +5,14 @@ Owner works on Windows and macOS. See README.md for layout and controls.
 
 ## Rules
 
+- **This is the `claude/doom-look-prototype` branch**: an experiment with a Doom II-like look (see README). Keep it separate from
+  the main line; `dist/OfficeMeltdown-windows.zip` on this branch is the *retro* build.
+
 - **ALWAYS ship a fresh Windows build with every change.** The owner plays by downloading
   `dist/OfficeMeltdown-windows.zip` (contains `OfficeMeltdown.exe`, single file) — they do not build locally.
   After any gameplay/content change: run the smoke test, run `tools/export_windows.sh`, and commit the
   updated `dist/OfficeMeltdown-windows.zip` together with the code, then push.
-- Run BOTH tests before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` and `.../people.tscn`
+- Run ALL tests (smoke, people, retro) before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` , `.../people.tscn` and `.../retro.tscn`
   (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). Each must print `RESULT: ALL PASSED`. (smoke.tscn sets `level.spawn_people = false` so people do not block the line of fire.)
   `tests/gallery.tscn` renders close-ups of every prop and both weapons (useful for visual checks).
 - **Game rule: practically everything can be destroyed.** Any new decor/prop must be a `Destructible`
@@ -48,4 +51,8 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   becomes a RigidBody3D (layer 2) joined by PinJoint3Ds, frozen after 4 s (they would jitter forever otherwise) and never removed.
   Meshes use unit-size ellipsoids/cylinders scaled per person — do NOT use `Shapes.pbox` with per-person sizes (every unique
   size generates a new mesh in GDScript and makes the level load for seconds).
+- Retro look = `RetroPost` (CanvasLayer -1, above the 3D view, below HUD): samples the screen on a coarse grid, quantises to a
+  248-colour palette, bands the brightness. Canvas `hint_screen_texture` shaders read everything drawn before them, so the HUD
+  (layers >= 1) stays crisp. Palette trap: per-channel quantisation with different level counts (6/7/6) tints greys green/purple -
+  keep equal levels and a separate grey ramp. Real downscaling (SubViewport) would be faster but breaks mouse-look input scaling.
 - Smoke-test tip: freed nodes can't be passed to typed (`Node`) parameters — keep helper params untyped.
