@@ -77,3 +77,8 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   `CardView` access card, or the selected weapon). Tests that shoot/switch weapons must set `level.armed_at_start = true` before `add_child(level)`
   (`Weapon.fire()` itself works without it). In the spreadsheet K skips straight to the finale (a testing shortcut the owner asked for - keep it).
 - Wounded people flee (`Person._panic/_flee`, pose "run"); a test that shoots the same person several times must reset `fleeing`/`pose` between shots.
+- `Shapes.pcyl(..., top_radius)` is an ABSOLUTE radius in metres (not a ratio): a cactus pot with 0.8 became a 1.6 m red disc on the desk.
+- Never set `rotation.y` of a `Person` from a world-space heading: its parent (a workstation) may be turned round; use `global_rotation.y`.
+- Blood performance: stains on static things (group "world", not doors) go into `BloodLayer` (MultiMesh, 4 draw calls); only stains on moving things
+  are single nodes (`Fx.MAX_SPLATS`). Jets spend a shared per-second budget (`Fx._take_budget`). Tests count stains with `Fx.splat_total/static_splats`.
+  Anything per-gib (jets, rays, bodies) multiplies by the number of people in the blast - keep it small; `Explosion` handles two people per frame.

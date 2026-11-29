@@ -72,8 +72,9 @@ static func detonate(level: Node, origin: Vector3, radius := RADIUS) -> void:
 			(node as Person).gib(origin)
 		else:
 			node.call("blast", origin, power)
-		n += 1
-		if n % 12 == 0:
+		n += 6 if node is Person else 1  # tearing a person apart is the expensive part: two per frame
+		if n >= 12:
+			n = 0
 			await tree.process_frame
 			if not is_instance_valid(level):
 				return

@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 			return
 	if talking and mode != Mode.SIT and _player != null and is_instance_valid(_player):
 		var to := _player.global_position - global_position
-		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), delta * 4.0)
+		global_rotation.y = lerp_angle(global_rotation.y, atan2(to.x, to.z), delta * 4.0)
 	if fleeing:
 		_flee(delta)
 	elif mode == Mode.WALK and not talking:
@@ -320,7 +320,7 @@ func _flee(delta: float) -> void:
 	if _flee_t <= 0.0:
 		_flee_t = 0.2
 		_flee_dir = _pick_flee_dir(away.normalized() if away.length() > 0.05 else Vector3.BACK)
-	rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), delta * 9.0)
+	global_rotation.y = lerp_angle(global_rotation.y, atan2(_flee_dir.x, _flee_dir.z), delta * 12.0)  # (global: the parent - a workstation - may be rotated)
 	global_position += _flee_dir * FLEE_SPEED * delta
 	_gait += delta * FLEE_SPEED * 2.4
 	var level := get_tree().current_scene
@@ -508,18 +508,23 @@ func gib(origin: Vector3) -> void:
 	var level := get_tree().current_scene
 	var centre := global_position + Vector3(0, 1.0 * look.height, 0)
 	Fx.red_mist(level, centre, 1.6)
-	Fx.splatter(level, centre, Vector3.ZERO, 120, 8.0, 180.0, 0.62)  # the whole neighbourhood gets sprayed
+	Fx.splatter(level, centre, Vector3.ZERO, 90, 8.0, 180.0, 0.7)  # the whole neighbourhood gets sprayed
 	Sfx.play_3d(level, Sfx.splat(), centre, 3.0, 0.7)
 	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 1.6, Color(0.42, 0.03, 0.03, 0.85), 6.0)
 	killed.emit(self)
 	var bodies := _ragdoll(Vector3.ZERO, PARENTS.keys())
+	var bleeders: Array = ["torso", "head", "hips"]  # only some of the pieces get a jet (they are many)
+	var others: Array = ["arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
+	others.shuffle()
+	bleeders.append_array(others.slice(0, 2))
 	for k in bodies:
 		var b: RigidBody3D = bodies[k]
 		var away := (b.global_position - origin)
 		away.y = 0.0
 		b.linear_velocity = away.normalized() * randf_range(4.0, 9.0) + Vector3(0, randf_range(2.5, 6.0), 0)
 		b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
-		Fx.fountain(b, (_model.boxes[k] as Dictionary).center, Vector3.UP, 6.0, 34)  # every torn-off piece spurts blood as it flies
+		if k in bleeders:
+			Fx.fountain(b, (_model.boxes[k] as Dictionary).center, Vector3.UP, 4.0, 30)  # torn-off pieces spurt blood as they fly
 
 
 static func _subtree(key: String) -> Array:

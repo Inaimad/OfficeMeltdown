@@ -486,7 +486,7 @@ static func _cactus_parts() -> Array:
 	var green := Mats.solid(Color(0.22, 0.54, 0.28))
 	var flower := Mats.solid(Color(0.95, 0.35, 0.55))
 	return [
-		Shapes.pcyl(Vector3(0, 0.04, 0), 0.055, 0.08, pot, Vector3.ZERO, true, 12, 0.8),
+		Shapes.pcyl(Vector3(0, 0.04, 0), 0.045, 0.08, pot, Vector3.ZERO, true, 12, 0.058),  # (top radius is absolute, in metres)
 		Shapes.pcyl(Vector3(0, 0.082, 0), 0.06, 0.012, pot, Vector3.ZERO, false, 12),
 		Shapes.pcyl(Vector3(0, 0.086, 0), 0.05, 0.006, soil, Vector3.ZERO, false, 12),
 		Shapes.pcyl(Vector3(0, 0.18, 0), 0.034, 0.2, green, Vector3.ZERO, true, 10),

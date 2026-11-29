@@ -2,7 +2,15 @@ class_name Fx
 ## Cheap one-shot visual effects.
 
 const MAX_HOLES := 400
-const MAX_SPLATS := 1800  # blood stains in the level (the oldest are recycled)
+const MAX_SPLATS := 300  # stains stuck to things that move (props, people): single nodes, the oldest are recycled
+const BUDGET_PER_SEC := 150.0  # how many stains the bleeding jets may add per second, all together
+
+static var splat_total := 0  # every stain ever made (tests)
+static var static_splats := 0  # ... of which on walls / floor / ceiling (these live in the BloodLayer)
+static var _layer: BloodLayer
+static var _tokens := 200.0
+static var _t_last := 0
+static var _meshes := {}
 
 
 ## Creates a particle emitter already positioned at `pos` (world space). Always position emitters
@@ -13,6 +21,31 @@ static func _emitter(parent: Node, pos: Vector3) -> CPUParticles3D:
 	p.one_shot = true
 	p.position = parent.to_local(pos) if parent is Node3D else pos
 	return p
+
+
+## A small shared sphere mesh for blood drops (one per size/colour, not one per emitter).
+static func _drop(radius: float, color: Color) -> SphereMesh:
+	var key := "drop_%s_%s" % [radius, color]
+	if not _meshes.has(key):
+		var sm := SphereMesh.new()
+		sm.radius = radius
+		sm.height = radius * 2.0
+		sm.radial_segments = 6
+		sm.rings = 3
+		sm.material = Mats.solid(color)
+		_meshes[key] = sm
+	return _meshes[key]
+
+
+## Jets may only add so many stains per second (a pile of gibs must not flood the frame).
+static func _take_budget() -> bool:
+	var now := Time.get_ticks_msec()
+	_tokens = minf(200.0, _tokens + (now - _t_last) * BUDGET_PER_SEC / 1000.0)
+	_t_last = now
+	if _tokens < 1.0:
+		return false
+	_tokens -= 1.0
+	return true
 
 
 static func _start(parent: Node, p: CPUParticles3D) -> void:
@@ -114,13 +147,7 @@ static func blood(parent: Node, pos: Vector3, normal: Vector3, count := 20) -> v
 	p.initial_velocity_min = 1.0
 	p.initial_velocity_max = 3.0 if count < 30 else 6.0
 	p.gravity = Vector3(0, -9.0, 0)
-	var sm := SphereMesh.new()
-	sm.radius = 0.02
-	sm.height = 0.04
-	sm.radial_segments = 6
-	sm.rings = 3
-	sm.material = Mats.solid(Color(0.55, 0.04, 0.04))
-	p.mesh = sm
+	p.mesh = _drop(0.02, Color(0.55, 0.04, 0.04))
 	_start(parent, p)
 
 
@@ -138,17 +165,11 @@ static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds :
 	p.initial_velocity_min = 2.2
 	p.initial_velocity_max = 4.6
 	p.gravity = Vector3(0, -9.8, 0)
-	var sm := SphereMesh.new()
-	sm.radius = 0.022
-	sm.height = 0.044
-	sm.radial_segments = 6
-	sm.rings = 3
-	sm.material = Mats.solid(Color(0.6, 0.03, 0.03))
-	p.mesh = sm
+	p.mesh = _drop(0.022, Color(0.6, 0.03, 0.03))
 	p.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
 	var jet := BloodJet.new()  # the blood that lands leaves stains
 	jet.dir = dir
-	jet.interval = 0.13 if amount >= 40 else 0.2
+	jet.interval = 0.16 if amount >= 40 else 0.45
 	jet.size = 0.28
 	p.add_child(jet)
 	parent.add_child(p)
@@ -269,19 +290,28 @@ static func bullet_hole(level: Node, target: Node3D, pos: Vector3, normal: Vecto
 static func splat(level: Node, target: Node3D, pos: Vector3, normal: Vector3, size: float, variant := -1) -> void:
 	if normal.length() < 0.01:
 		return
-	var tree := level.get_tree()
-	var splats := tree.get_nodes_in_group("blood_splat")
+	var v := variant if variant >= 0 else randi()
+	var up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
+	var b := Basis.looking_at(-normal, up) * Basis(Vector3.BACK, randf() * TAU)
+	var xf := Transform3D(b.scaled(Vector3.ONE * size), pos + normal * 0.012)
+	splat_total += 1
+	if target is StaticBody3D and target.is_in_group("world") and not (target is PersonHitbox) and not (target is Door.DoorLeaf):
+		static_splats += 1  # part of the building: one batched layer
+		if not is_instance_valid(_layer):
+			_layer = BloodLayer.new()
+			level.add_child(_layer)
+		_layer.add(v, xf)
+		return
+	var splats := level.get_tree().get_nodes_in_group("blood_splat")
 	if splats.size() >= MAX_SPLATS:
 		splats[0].queue_free()
 	var mi := MeshInstance3D.new()
 	mi.mesh = Shapes.quad(Vector2.ONE)
-	mi.material_override = Mats.blood(variant if variant >= 0 else randi())
+	mi.material_override = Mats.blood(v)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_to_group("blood_splat")
 	target.add_child(mi)
-	var up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
-	var b := Basis.looking_at(-normal, up) * Basis(Vector3.BACK, randf() * TAU)
-	mi.global_transform = Transform3D(b.scaled(Vector3.ONE * size), pos + normal * 0.012)
+	mi.global_transform = xf
 
 
 ## A random direction inside a cone around `dir` (half-angle in degrees); ZERO or a wide cone = any direction.
@@ -312,6 +342,8 @@ static func splatter(level: Node, origin: Vector3, dir: Vector3, count: int, rea
 
 ## One drop thrown from a jet: follows its arc under gravity and leaves a stain where it lands.
 static func spray_marks(level: Node, origin: Vector3, dir: Vector3, speed_min: float, speed_max: float, spread_deg: float, size: float) -> void:
+	if not _take_budget():
+		return
 	var space := level.get_viewport().find_world_3d().direct_space_state
 	var v := _cone(dir, spread_deg) * randf_range(speed_min, speed_max)
 	var p := origin

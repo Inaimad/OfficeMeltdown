@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.9, **Doom-look prototype branch**).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.9.1, **Doom-look prototype branch**).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -44,7 +44,14 @@ This branch (`claude/doom-look-prototype`) tries out a Doom II-like picture on t
 Not done yet (needs art): real Doom palette-style colour ramps, 64x64 pixel-art textures, billboard sprites with 8 angles
 for people and props, a Doom-style status bar and hand-drawn weapon sprites.
 
-## What's new in v0.9 (this branch)
+## What's new in v0.9.1 (this branch)
+
+- Fixed: the giant red disc on your desk (the cactus pot had a wrong top radius).
+- Fixed: people ran away backwards when their workstation was turned round (the turn used a local angle instead of a global one).
+- **Grenades are much lighter:** blood stains on the building are batched in one `BloodLayer` (MultiMesh) instead of thousands of single
+  meshes, bleeding jets share a stain budget, only some torn-off pieces bleed, and people are torn apart two per frame.
+
+## What was new in v0.9
 
 - **No weapons at the start:** you begin empty-handed; after the guard hands you the card you **hold the access card**. The weapons
   (pistol, shotgun, grenade) are only unlocked **after the ATTACK AND DETHRONE GOD finale** (when you wake up).
