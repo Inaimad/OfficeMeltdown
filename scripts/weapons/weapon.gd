@@ -127,7 +127,7 @@ func _process(delta: float) -> void:
 	rotation.y = lerpf(rotation.y, anim_rot.y, k)
 	rotation.z = lerpf(rotation.z, reload_rot.z * bump + anim_rot.z, k)
 
-	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or (_player != null and _player.locked):
 		return
 	var wants := Input.is_action_pressed("fire") if automatic else Input.is_action_just_pressed("fire")
 	if wants:

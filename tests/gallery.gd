@@ -63,13 +63,14 @@ func _ready() -> void:
 	var holder := Weapons.new()
 	holder.add_child(Pistol.new())
 	holder.add_child(Shotgun.new())
+	holder.add_child(GrenadeWeapon.new())
 	cam.add_child(holder)
 	var out := OS.get_environment("SHOT_DIR")
-	for w in 2:
+	for w in 3:
 		holder.select(w)
 		for aimed in [false, true]:
 			holder.force_aim = aimed
 			await get_tree().create_timer(1.0).timeout
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("%s/gallery_%s_%s.png" % [out, "pistol" if w == 0 else "shotgun", "ads" if aimed else "hip"])
+			get_viewport().get_texture().get_image().save_png("%s/gallery_%s_%s.png" % [out, ["pistol", "shotgun", "grenade"][w], "ads" if aimed else "hip"])
 	get_tree().quit()

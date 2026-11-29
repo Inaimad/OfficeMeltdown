@@ -158,6 +158,31 @@ static func water_loop() -> AudioStreamWAV:
 	return _cache["water_loop"]
 
 
+## Access denied / wrong answer.
+static func denied() -> AudioStreamWAV:
+	return _cached("denied", 0.35, 5.0, 150.0, 0.12)
+
+
+## The finale: a slow, wobbling, detuned drone that swells (10 s).
+static func psy() -> AudioStreamWAV:
+	if not _cache.has("psy"):
+		var rate := 22050
+		var n := rate * 10
+		var samples := PackedFloat32Array()
+		samples.resize(n)
+		for i in n:
+			var t := float(i) / rate
+			var k := minf(t / 4.5, 1.0)
+			var vib := sin(TAU * 5.5 * t) * (6.0 + k * 34.0)
+			var s := sin(TAU * (110.0 + vib) * t)
+			s += 0.7 * sin(TAU * (165.5 + vib * 1.5) * t + sin(t * 3.0) * 2.0)
+			s += 0.5 * sin(TAU * (220.0 * (1.0 + 0.12 * sin(t * 0.7)) + vib * 2.0) * t)
+			s += k * 0.55 * sin(TAU * (880.0 + 300.0 * sin(TAU * 0.4 * t)) * t) * (0.5 + 0.5 * sin(TAU * 3.0 * t))
+			samples[i] = s * minf(t, 1.0) * (1.0 if t < 9.0 else 10.0 - t)
+		_cache["psy"] = _to_wav(samples, 0.7, rate, true)
+	return _cache["psy"]
+
+
 static func click() -> AudioStreamWAV:
 	return _cached("click", 0.04, 90.0, 1900.0, 0.35)
 

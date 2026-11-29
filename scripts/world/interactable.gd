@@ -4,6 +4,7 @@ extends StaticBody3D
 
 var prompt := "USE"
 var action := Callable()
+var prompt_fn := Callable()  # optional: returns the prompt text (empty = nothing to use right now)
 
 
 func _init() -> void:
@@ -12,6 +13,8 @@ func _init() -> void:
 
 
 func interact_prompt() -> String:
+	if prompt_fn.is_valid():
+		return str(prompt_fn.call())
 	return prompt
 
 
@@ -21,8 +24,10 @@ func interact(player: Node) -> void:
 
 
 ## A small box (collision + optional visible mesh) at the origin of the returned node.
-static func create(size: Vector3, p_prompt: String, p_action: Callable, mat: Material = null) -> Interactable:
+## `layer` 4 = a use-only volume: the use-ray sees it but bullets and grenades pass through.
+static func create(size: Vector3, p_prompt: String, p_action: Callable, mat: Material = null, layer := 1) -> Interactable:
 	var i := Interactable.new()
+	i.collision_layer = layer
 	i.prompt = p_prompt
 	i.action = p_action
 	var cs := CollisionShape3D.new()

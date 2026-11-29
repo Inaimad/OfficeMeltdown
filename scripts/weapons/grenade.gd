@@ -34,13 +34,16 @@ func _build_model() -> void:
 	var skin := Hands.skin()
 	_nade = Build.model(self, GrenadeProjectile.model_parts())
 	var hand: Array = []
-	# fingers wrap the grenade body, thumb holds the lever down
+	# right hand seen from behind: the palm is on the lever side (+X), the fingers wrap round the far side of
+	# the body (-Z) and their tips come back on the left, the thumb crosses the near side and pins the lever down
 	for i in 4:
-		var y := -0.028 + i * 0.016
-		hand.append_array(Hands.limb([Vector3(0.036, y, 0.012), Vector3(0.028, y - 0.005, 0.038), Vector3(0.0, y - 0.006, 0.047), Vector3(-0.03, y - 0.004, 0.034)], 0.0078, skin, 8))
-	hand.append(Shapes.pbox(Vector3(0.0, -0.045, 0.01), Vector3(0.075, 0.03, 0.075), skin, 0.014, Vector3.ZERO, false, 3))  # palm
-	hand.append_array(Hands.limb([Vector3(0.03, -0.01, -0.02), Vector3(0.036, 0.022, -0.012), Vector3(0.03, 0.044, 0.0)], 0.0095, skin, 8))  # thumb over the lever
-	hand.append_array(Hands.forearm(Vector3(0.01, -0.07, 0.04), Vector3(0.11, -0.2, 0.24), true))
+		var y := -0.03 + i * 0.017
+		var r := 0.038 - absf(y) * 0.1  # the body is an ellipsoid, narrower toward the ends
+		hand.append_array(Hands.limb([Vector3(r + 0.012, y, -0.004), Vector3(r * 0.74, y, -r * 0.74), Vector3(0.0, y + 0.002, -r - 0.004),
+				Vector3(-r * 0.78, y + 0.003, -r * 0.62), Vector3(-r - 0.006, y + 0.004, -0.004)], 0.0078, skin, 8, 0.0068))
+	hand.append(Shapes.pbox(Vector3(0.058, -0.004, 0.004), Vector3(0.036, 0.098, 0.072), skin, 0.014, Vector3.ZERO, false, 3))  # palm
+	hand.append_array(Hands.limb([Vector3(0.056, -0.034, 0.03), Vector3(0.044, -0.008, 0.036), Vector3(0.03, 0.018, 0.034), Vector3(0.014, 0.036, 0.026)], 0.0098, skin, 8, 0.0085))  # thumb over the lever
+	hand.append_array(Hands.forearm(Vector3(0.062, -0.068, 0.03), Vector3(0.17, -0.2, 0.26), true))
 	Build.model(self, hand)
 
 

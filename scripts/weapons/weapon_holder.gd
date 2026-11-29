@@ -65,6 +65,9 @@ func select(i: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Player
+	if player != null and player.locked:
+		return
 	if event.is_action_pressed("weapon_1"):
 		select(0)
 	elif event.is_action_pressed("weapon_2"):

@@ -1,6 +1,6 @@
 # Office Meltdown
 
-Doom II–style 3D shooter set in an open-space office. Early prototype (v0.7, **Doom-look prototype branch**).
+Doom II–style 3D shooter set in an open-space office. Early prototype (v0.8, **Doom-look prototype branch**).
 
 **Engine: Godot 4.4** (GDScript, Compatibility renderer) — free, MIT licensed, one project exports to
 Windows / macOS / Linux, project files are plain text (great for git across a Windows PC and a Mac),
@@ -26,9 +26,9 @@ First launch imports assets (a few seconds). That's it.
 | Mouse | look |
 | Space | jump |
 | Left mouse | shoot (pistol: hold to keep firing; shotgun: one blast per click, pump action) |
-| Right mouse (hold) | aim down the sights: bullets go where you aim, slight zoom, crosshair fades |
+| Right mouse (hold) | aim down the sights: bullets go where you aim, slight zoom, crosshair fades; you only walk while aiming |
 | R | reload (pistol 17 + reserve, shotgun 8 shells loaded one by one; click interrupts) |
-| E | use what you look at: open / close doors, flush toilets, turn taps, buy a drink, call and ride the lifts |
+| E | use what you look at: open / close doors, flush toilets, turn taps, buy a drink, call and ride the lifts, **talk to people**, start work at your desk |
 | 1 / 2 / 0 / mouse wheel | pistol / shotgun / grenade |
 | Esc | pause menu (RESUME / QUIT) |
 
@@ -44,7 +44,24 @@ This branch (`claude/doom-look-prototype`) tries out a Doom II-like picture on t
 Not done yet (needs art): real Doom palette-style colour ramps, 64x64 pixel-art textures, billboard sprites with 8 angles
 for people and props, a Doom-style status bar and hand-drawn weapon sprites.
 
-## What's new in v0.7 (this branch)
+## What's new in v0.8 (this branch)
+
+- **Mission:** start in the lobby and **talk to the security guard** (floating SECURITY tag) to get an **access card** (the lifts refuse
+  you without it; kill the guard and you take it from the body). Take the lift up, **find your desk** (east wing, back row: a cactus and a
+  pink sticky note), look at it and press **E to start working**.
+- **Work = a game inside the game:** a spreadsheet opens; type the result of each calculation (+ - × ÷, order of operations) into column C and
+  press Enter. Wrong answers buzz and clear the cell, Esc stands up (progress is kept). Ten correct cells and...
+- **...the finale:** a psychedelic wave floods the screen - it blurs, shakes, ripples and drowns in colour - and a strange multi-coloured
+  message appears: **ATTACK AND DETHRONE GOD**. (Enter wakes you up after a while.)
+- **Conversations:** press E on any person to talk. A box at the bottom shows what they say (typed out) and your possible answers:
+  Up/Down (or W/S) or 1-4 pick one, Enter/E/Space confirms, Esc walks away. The guard, the receptionist, programmers and ordinary workers all
+  have their own conversation trees (`scripts/story/dialogues.gd`); the guard's depends on how the mission is going.
+- **Gore, turned up:** every torn-off piece (grenade or shotgun) **keeps spurting blood** while it flies, jets of blood leave **stains on walls,
+  ceiling, floor, furniture and other people**, a grenade sprays the whole neighbourhood, and people who were shot **carry the wounds** on their
+  bodies (they stay on the corpse).
+- Fixes: toilet bowls face the stall doors; the grenade is held properly in the right hand; **aiming (RMB) slows you to a walk**.
+
+## What was new in v0.7
 
 - **Gore:** a headshot kills instantly. The **shotgun tears off whatever it hits** (arm, leg, head, or cuts the body in half at the
   waist) with blood spurting from the stump; a shotgun headshot rips the head off in a **red mist** and a **blood fountain** from the neck.
@@ -106,11 +123,14 @@ scripts/
   props/debris.gd          permanent fragments
   level/level_01.gd        builds the open-space floor from boxes; ground_floor.gd = lobby, corridor, canteen, toilets (second floor at x = 130)
   world/                   interactable.gd (E protocol), door.gd, elevator.gd
+  story/                   dialogues.gd (conversation trees), dialogue_ui.gd, spreadsheet_ui.gd (the work game), finale.gd (psychedelic ending)
+  autoload/quest.gd        the mission state (card -> desk -> work -> finale)
   ui/                      intro, main menu, HUD, pause menu, ASCII logo, UI helpers
-  util/                    explosion.gd (grenade blast), Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
+  util/                    explosion.gd (grenade blast), blood_jet.gd (blood stains from jets), Shapes (rounded boxes, mesh merging), Mats (procedural materials), Build, Fx, Sfx (synth sounds)
 tests/retro.tscn           retro look: chunky, 248-colour palette, F9/F10
 tests/smoke.tscn           automated gameplay smoke test (props, weapons); people.tscn = crowd, hitboxes, ragdoll, gore;
-                           weapons.tscn = ammo/reload; explosion.tscn = grenade; world.tscn = rooms, doors, lifts, E use
+                           weapons.tscn = ammo/reload/aim speed; explosion.tscn = grenade; world.tscn = rooms, doors, lifts, E use;
+                           gore.tscn = blood stains and wounds; story.tscn = conversations, mission, spreadsheet, finale
                            gallery.tscn / people_gallery.tscn = model close-ups
 tools/export_windows.sh    builds dist/OfficeMeltdown-windows.zip
 dist/                      prebuilt Windows build
@@ -151,6 +171,8 @@ godot --rendering-driver opengl3 --path . res://tests/weapons.tscn  # magazines,
 godot --rendering-driver opengl3 --path . res://tests/explosion.tscn # grenade
 godot --rendering-driver opengl3 --path . res://tests/world.tscn    # building, doors, lifts, E interaction
 godot --rendering-driver opengl3 --path . res://tests/retro.tscn    # retro look
+godot --rendering-driver opengl3 --path . res://tests/gore.tscn     # blood, wounds, bleeding pieces
+godot --rendering-driver opengl3 --path . res://tests/story.tscn    # mission, conversations, spreadsheet, finale
 ```
 
 Walks, jumps, shoots a wall and a monitor, destroys props, opens the pause menu; exits non-zero on failure.

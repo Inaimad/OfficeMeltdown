@@ -130,13 +130,15 @@ func _run() -> void:
 	_check(total > 200, "level contains many destructible things (%d)" % total)
 	await _shot("01_spawn")
 
-	# --- walking and jumping
+	# --- walking and jumping (aiming would slow you to a walk, so not aimed here)
+	_weapons.force_aim = false
 	var z0 := _player.global_position.z
 	Input.action_press("move_forward")
 	await _wait(1.0)
 	Input.action_release("move_forward")
 	_check(_player.global_position.z < z0 - 3.0, "player walks forward (z %.1f -> %.1f)" % [z0, _player.global_position.z])
 	_check(_player.step_count >= 3, "running makes footstep sounds (%d steps)" % _player.step_count)
+	_weapons.force_aim = true
 	await _wait(0.3)
 	var y0 := _player.global_position.y
 	var max_y := y0

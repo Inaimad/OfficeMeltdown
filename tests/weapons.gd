@@ -104,5 +104,22 @@ func _run() -> void:
 	weapons.select(1)
 	_check(not pistol.reloading, "switching weapons cancels a reload")
 
+	# aiming down the sights slows you to a walk
+	weapons.select(0)
+	var speeds := []
+	for aimed in [true, false]:
+		player.global_position = Vector3(0, 0.05, 11.5)
+		player.rotation = Vector3.ZERO
+		player.velocity = Vector3.ZERO
+		weapons.force_aim = aimed
+		await _wait(0.5)
+		Input.action_press("move_forward")
+		await _wait(0.7)
+		speeds.append(Vector2(player.velocity.x, player.velocity.z).length())
+		Input.action_release("move_forward")
+		await _wait(0.2)
+	_check(speeds[0] > 2.2 and speeds[0] < 3.6, "aiming: walking pace (%.1f m/s)" % speeds[0])
+	_check(speeds[1] > 6.0, "not aiming: running pace (%.1f m/s)" % speeds[1])
+
 	print("RESULT: ", "ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	get_tree().quit(_failures)

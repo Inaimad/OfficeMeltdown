@@ -31,6 +31,9 @@ var _weapon: Label
 var _ammo: Label
 var _prompt: Label
 var _fade: ColorRect
+var _objective: Label
+var _toast: Label
+var _toast_time := 0.0
 
 
 func _ready() -> void:
@@ -73,6 +76,19 @@ func _ready() -> void:
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE, 0)
 	_prompt.position.y += 90
 
+	_objective = Ui.label("", 19, Color(1.0, 0.85, 0.35))
+	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_objective.custom_minimum_size = Vector2(620, 0)
+	root.add_child(_objective)
+	_objective.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	_objective.position.y += 64
+	_toast = Ui.label("", 30, Color(0.6, 1.0, 0.6))
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.modulate.a = 0.0
+	root.add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
+	_toast.position.y += 70
+
 	_hint = Ui.label("WASD - MOVE   SPACE - JUMP   LMB SHOOT  RMB AIM  R RELOAD  E USE  1/2/0 WEAPON", 18)
 	root.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
@@ -81,8 +97,25 @@ func _ready() -> void:
 	tw.tween_property(_hint, "modulate:a", 0.0, 1.5)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
+	if _toast_time > 0.0:
+		_toast_time -= delta
+		_toast.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
+
+
+## The current mission goal (top centre).
+func set_objective(text: String) -> void:
+	_objective.text = ("OBJECTIVE: " + text) if text != "" else ""
+
+
+## A short message in big letters ("ACCESS CARD ACQUIRED").
+func toast(text: String, seconds := 3.5) -> void:
+	_toast.text = text
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
+	_toast.position.y += 70
+	_toast_time = seconds
+	_toast.modulate.a = 1.0
 
 
 ## Crosshair circle radius in canvas pixels; it fades out while aiming down the sights (the real sights take over).

@@ -92,6 +92,27 @@ static func random(rng: RandomNumberGenerator, kind: String) -> Dictionary:
 		L.blazer = L.top == "shirt" and rng.randf() < 0.3
 	L.tie_color = TIES[rng.randi() % TIES.size()]
 	L.blazer_color = BLAZERS[rng.randi() % BLAZERS.size()]
+	if kind == "guard":  # the security guard: big, dark uniform, cap, tie, dark glasses
+		var navy := Color(0.10, 0.13, 0.24)
+		L.female = false
+		L.build = 1.35
+		L.height = 1.04
+		L.top = "shirt"
+		L.top_color = Color(0.20, 0.25, 0.38)
+		L.bottom = "trousers"
+		L.bottom_color = Color(0.08, 0.09, 0.14)
+		L.tie = true
+		L.tie_color = Color(0.05, 0.05, 0.06)
+		L.blazer = true
+		L.blazer_color = navy
+		L.cap = true
+		L.cap_color = navy
+		L.hair = "short"
+		L.beard = false
+		L.glasses = true
+		L.glasses_color = Color(0.03, 0.03, 0.04)
+		L.badge = true
+		L.lipstick = false
 	return L
 
 

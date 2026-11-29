@@ -12,7 +12,7 @@ Owner works on Windows and macOS. See README.md for layout and controls.
   `dist/OfficeMeltdown-windows.zip` (contains `OfficeMeltdown.exe`, single file) — they do not build locally.
   After any gameplay/content change: run the smoke test, run `tools/export_windows.sh`, and commit the
   updated `dist/OfficeMeltdown-windows.zip` together with the code, then push.
-- Run ALL tests (smoke, people, retro, weapons, explosion, world) before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` , `.../people.tscn`, `.../retro.tscn`, `.../weapons.tscn`, `.../explosion.tscn` and `.../world.tscn`
+- Run ALL tests (smoke, people, retro, weapons, explosion, world, gore, story) before exporting: `SHOT_DIR=<dir> godot --rendering-driver opengl3 --path . res://tests/smoke.tscn` , `.../people.tscn`, `.../retro.tscn`, `.../weapons.tscn`, `.../explosion.tscn`, `.../world.tscn`, `.../gore.tscn` and `.../story.tscn`
   (use `xvfb-run -a -s "-screen 0 1280x720x24"` on a headless Linux box). Each must print `RESULT: ALL PASSED`. (smoke.tscn sets `level.spawn_people = false` so people do not block the line of fire.)
   `tests/gallery.tscn` renders close-ups of every prop and both weapons (useful for visual checks).
 - **Game rule: practically everything can be destroyed.** Any new decor/prop must be a `Destructible`
@@ -64,3 +64,12 @@ Owner works on Windows and macOS. See README.md for layout and controls.
 - Gore: `Person.hit(part, amount, pos, normal, dir, dismember)`; headshots always kill, `Weapon.dismembers` (shotgun) cuts the part off.
   `Explosion.detonate(level, origin)` processes people first (gib), then props; `blast(origin, power)` is the protocol for props.
 - Interaction ray / lambdas: never capture a node that may be freed in a Callable — bind its instance id instead.
+- Mission / conversations (`scripts/autoload/quest.gd`, `scripts/story/`): `Quest` (autoload) holds the state; the level calls `Quest.reset()` first and adds
+  `DialogueUI`, `SpreadsheetUI`, `Finale` (found via groups "dialogue" / "spreadsheet" / "finale"). A `Person` talks if it has an `npc_id` (tree in
+  `Dialogues.tree`); `PersonHitbox` forwards `interact_prompt/interact` to it. While a UI is open `Player.locked = true` (no walking, looking, shooting;
+  the UI's `_input` swallows keys). The player's use-ray also sees **layer 3** (value 4): use-only volumes (e.g. the work spot over your desk) that
+  bullets and grenades ignore. Anything that is set `locked` must unlock on every exit path.
+- Test gotcha: `force_aim = true` also slows the player to walking pace (aim_speed_factor); tests that walk must turn it off first.
+- Blood (`Fx.splat/splatter/spray_marks/wound`, `BloodJet`, `Mats.blood`): stains are quads parented to whatever they hit (so they move with props/people),
+  max `Fx.MAX_SPLATS`, oldest recycled; `Fx.fountain` carries a `BloodJet` that traces drop arcs (so blood lands where it would). Wounds are stored on the
+  `Person` (`_wounds`) and re-created on the ragdoll bodies in `_make_body`. Never pass a zero normal to `Basis.looking_at`.

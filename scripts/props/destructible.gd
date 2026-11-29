@@ -14,6 +14,7 @@ enum Kind {
 	EXTINGUISHER, CLOCK, BIN, PLANT, COOLER, POSTER, WHITEBOARD,
 	PARTITION, DIVIDER, LIGHT,
 	TOILET, URINAL, SINK, STALL, SOFA, VENDING, COFFEE, COUNTER, FRIDGE,
+	CACTUS, NOTE,
 }
 
 signal destroyed(who: Node)
@@ -24,6 +25,7 @@ const HEALTH := {
 	Kind.EXTINGUISHER: 3, Kind.CLOCK: 2, Kind.BIN: 3, Kind.PLANT: 3, Kind.COOLER: 4, Kind.POSTER: 1, Kind.WHITEBOARD: 3,
 	Kind.PARTITION: 8, Kind.DIVIDER: 5, Kind.LIGHT: 2,
 	Kind.TOILET: 8, Kind.URINAL: 6, Kind.SINK: 6, Kind.STALL: 6, Kind.SOFA: 10, Kind.VENDING: 12, Kind.COFFEE: 4, Kind.COUNTER: 10, Kind.FRIDGE: 10,
+	Kind.CACTUS: 1, Kind.NOTE: 1,
 }
 const MASS := {
 	Kind.PHONE: 1.0, Kind.MONITOR: 6.0, Kind.COMPUTER: 8.0, Kind.CHAIR: 9.0, Kind.COPIER: 60.0,
@@ -31,6 +33,7 @@ const MASS := {
 	Kind.EXTINGUISHER: 6.0, Kind.CLOCK: 1.0, Kind.BIN: 2.0, Kind.PLANT: 12.0, Kind.COOLER: 30.0, Kind.POSTER: 0.3, Kind.WHITEBOARD: 8.0,
 	Kind.PARTITION: 10.0, Kind.DIVIDER: 4.0, Kind.LIGHT: 5.0,
 	Kind.TOILET: 30.0, Kind.URINAL: 15.0, Kind.SINK: 20.0, Kind.STALL: 6.0, Kind.SOFA: 40.0, Kind.VENDING: 120.0, Kind.COFFEE: 5.0, Kind.COUNTER: 60.0, Kind.FRIDGE: 80.0,
+	Kind.CACTUS: 0.5, Kind.NOTE: 0.01,
 }
 const TINY_VOLUME := 4.0e-5  # parts smaller than this don't become separate fragments...
 const TINY_BITS := {Kind.KEYBOARD: 20, Kind.PHONE: 8, Kind.CLOCK: 8, Kind.VENDING: 14}  # ...but this many of them fly loose (default 5)
@@ -304,6 +307,8 @@ static func _template(k: Kind, variant := 0) -> Dictionary:
 		Kind.COFFEE: parts = _coffee_parts()
 		Kind.COUNTER: parts = _counter_parts()
 		Kind.FRIDGE: parts = _fridge_parts()
+		Kind.CACTUS: parts = _cactus_parts()
+		Kind.NOTE: parts = _note_parts()
 	var shapes := Shapes.colliders(parts)
 	var bounds := Shapes.bounds(parts)
 	if shapes.is_empty():
@@ -472,6 +477,31 @@ static func _mug_parts() -> Array:
 		Shapes.pcyl(Vector3(0, 0.096, 0), 0.034, 0.006, Mats.solid(Color(0.25, 0.14, 0.08)), Vector3.ZERO, false, 14),
 		Shapes.pbox(Vector3(0.05, 0.055, 0), Vector3(0.016, 0.06, 0.03), ceramic, 0.005),
 	]
+
+
+## A small cactus in a terracotta pot (the mark of your desk).
+static func _cactus_parts() -> Array:
+	var pot := Mats.solid(Color(0.76, 0.38, 0.24))
+	var soil := Mats.solid(Color(0.15, 0.10, 0.07))
+	var green := Mats.solid(Color(0.22, 0.54, 0.28))
+	var flower := Mats.solid(Color(0.95, 0.35, 0.55))
+	return [
+		Shapes.pcyl(Vector3(0, 0.04, 0), 0.055, 0.08, pot, Vector3.ZERO, true, 12, 0.8),
+		Shapes.pcyl(Vector3(0, 0.082, 0), 0.06, 0.012, pot, Vector3.ZERO, false, 12),
+		Shapes.pcyl(Vector3(0, 0.086, 0), 0.05, 0.006, soil, Vector3.ZERO, false, 12),
+		Shapes.pcyl(Vector3(0, 0.18, 0), 0.034, 0.2, green, Vector3.ZERO, true, 10),
+		Shapes.psph(Vector3(0, 0.28, 0), 0.034, green, Vector3.ONE, 10),
+		Shapes.pcyl(Vector3(0.05, 0.16, 0), 0.014, 0.07, green, Vector3(0, 0, PI / 2), false, 8),
+		Shapes.pcyl(Vector3(0.082, 0.2, 0), 0.014, 0.08, green, Vector3.ZERO, false, 8),
+		Shapes.pcyl(Vector3(-0.045, 0.2, 0), 0.013, 0.06, green, Vector3(0, 0, PI / 2), false, 8),
+		Shapes.pcyl(Vector3(-0.073, 0.23, 0), 0.013, 0.06, green, Vector3.ZERO, false, 8),
+		Shapes.psph(Vector3(0, 0.31, 0), 0.015, flower, Vector3.ONE, 8),
+	]
+
+
+## A pink sticky note (origin in its centre, faces +Z).
+static func _note_parts() -> Array:
+	return [Shapes.pbox(Vector3.ZERO, Vector3(0.1, 0.1, 0.004), Mats.solid(Color(1.0, 0.45, 0.72)), 0.0)]
 
 
 static func _papers_parts() -> Array:

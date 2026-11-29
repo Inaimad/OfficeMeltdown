@@ -130,6 +130,12 @@ func link(other: Elevator) -> void:
 func _on_call(_player: Node) -> void:
 	if busy:
 		return
+	if not Quest.has_card:  # the lifts need the access card from the guard
+		Sfx.play_3d(get_tree().current_scene, Sfx.denied(), to_global(Vector3(1.0, 1.1, 0.2)), -2.0)
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud != null:
+			hud.toast("ACCESS DENIED - YOU NEED AN ACCESS CARD", 3.0)
+		return
 	if not is_open:
 		open_doors()
 

@@ -2,6 +2,7 @@ class_name Fx
 ## Cheap one-shot visual effects.
 
 const MAX_HOLES := 400
+const MAX_SPLATS := 900  # blood stains in the level (the oldest are recycled)
 
 
 ## Creates a particle emitter already positioned at `pos` (world space). Always position emitters
@@ -125,12 +126,12 @@ static func blood(parent: Node, pos: Vector3, normal: Vector3, count := 12) -> v
 
 ## A pulsing jet of blood (or anything red) from a stump; it parents to the body part so it moves with it.
 ## Position is local to `parent`; dir is a direction in the parent's space.
-static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds := 6.0) -> CPUParticles3D:
+static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds := 6.0, amount := 60) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.position = local_pos
 	p.local_coords = false
 	p.one_shot = false
-	p.amount = 60
+	p.amount = amount
 	p.lifetime = 0.9
 	p.direction = dir
 	p.spread = 14.0
@@ -145,6 +146,10 @@ static func fountain(parent: Node3D, local_pos: Vector3, dir: Vector3, seconds :
 	sm.material = Mats.solid(Color(0.6, 0.03, 0.03))
 	p.mesh = sm
 	p.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
+	var jet := BloodJet.new()  # the blood that lands leaves stains
+	jet.dir = dir
+	jet.interval = 0.22 if amount >= 40 else 0.34
+	p.add_child(jet)
 	parent.add_child(p)
 	p.emitting = true
 	Fx._stop_later(parent.get_tree(), p, seconds)
@@ -252,3 +257,79 @@ static func bullet_hole(level: Node, target: Node3D, pos: Vector3, normal: Vecto
 	mi.global_position = pos + normal * 0.005
 	var up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
 	mi.look_at(pos - normal, up)
+
+
+# --- blood stains -----------------------------------------------------------------------------------
+
+## A blood stain on a surface, parented to what it sits on so it travels with it (a toppling desk, a ragdoll...).
+static func splat(level: Node, target: Node3D, pos: Vector3, normal: Vector3, size: float, variant := -1) -> void:
+	if normal.length() < 0.01:
+		return
+	var tree := level.get_tree()
+	var splats := tree.get_nodes_in_group("blood_splat")
+	if splats.size() >= MAX_SPLATS:
+		splats[0].queue_free()
+	var mi := MeshInstance3D.new()
+	mi.mesh = Shapes.quad(Vector2.ONE)
+	mi.material_override = Mats.blood(variant if variant >= 0 else randi())
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_to_group("blood_splat")
+	target.add_child(mi)
+	var up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
+	var b := Basis.looking_at(-normal, up) * Basis(Vector3.BACK, randf() * TAU)
+	mi.global_transform = Transform3D(b.scaled(Vector3.ONE * size), pos + normal * 0.012)
+
+
+## A random direction inside a cone around `dir` (half-angle in degrees); ZERO or a wide cone = any direction.
+static func _cone(dir: Vector3, spread_deg: float) -> Vector3:
+	if dir.length() < 0.001 or spread_deg >= 175.0:
+		return Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)).normalized()
+	var a := dir.normalized()
+	var t := a.cross(Vector3.UP if absf(a.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := a.cross(t)
+	var ang := randf() * TAU
+	var phi := deg_to_rad(spread_deg) * sqrt(randf())
+	return (a * cos(phi) + (t * cos(ang) + b * sin(ang)) * sin(phi)).normalized()
+
+
+## Blood flung out from `origin` (straight lines): each ray that reaches something leaves a stain there, bigger when close.
+static func splatter(level: Node, origin: Vector3, dir: Vector3, count: int, reach := 3.0, spread_deg := 180.0, size := 0.3) -> void:
+	var space := level.get_viewport().find_world_3d().direct_space_state
+	for i in count:
+		var d := _cone(dir, spread_deg)
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * reach * randf_range(0.45, 1.0), 1)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var dist := origin.distance_to(hit.position)
+		var s := size * randf_range(0.55, 1.25) * (1.15 - 0.6 * clampf(dist / reach, 0.0, 1.0))
+		splat(level, hit.collider as Node3D, hit.position, hit.normal, s)
+
+
+## One drop thrown from a jet: follows its arc under gravity and leaves a stain where it lands.
+static func spray_marks(level: Node, origin: Vector3, dir: Vector3, speed_min: float, speed_max: float, spread_deg: float, size: float) -> void:
+	var space := level.get_viewport().find_world_3d().direct_space_state
+	var v := _cone(dir, spread_deg) * randf_range(speed_min, speed_max)
+	var p := origin
+	var dt := 0.09
+	for step in 12:
+		var nv := v + Vector3(0, -9.8, 0) * dt
+		var np := p + (v + nv) * 0.5 * dt
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p, np, 1))
+		if not hit.is_empty():
+			splat(level, hit.collider as Node3D, hit.position, hit.normal, size * randf_range(0.5, 1.2))
+			return
+		p = np
+		v = nv
+
+
+## A wound on a body part (local to the animated part, so it moves with it).
+static func wound(parent: Node3D, local_pos: Vector3, local_normal: Vector3, size: float, variant: int) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Shapes.quad(Vector2.ONE)
+	mi.material_override = Mats.blood(variant)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var up := Vector3.UP if absf(local_normal.y) < 0.99 else Vector3.RIGHT
+	var b := Basis.looking_at(-local_normal, up) * Basis(Vector3.BACK, randf() * TAU)
+	mi.transform = Transform3D(b.scaled(Vector3.ONE * size), local_pos + local_normal * 0.012)
+	parent.add_child(mi)

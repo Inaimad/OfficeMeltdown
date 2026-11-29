@@ -49,6 +49,11 @@ var _player: Node3D
 var _missing := {}  # severed parts
 var _stumps: Array[Dictionary] = []  # blood fountains {node, parent}
 var _bleed := 0.0  # health lost per second after losing a limb
+var npc_id := ""  # which conversation tree this person has (empty = silent)
+var npc_name := ""
+var talking := false  # in conversation with the player: stands still and faces them
+var _tag: Label3D
+var _wounds: Array[Dictionary] = []  # blood stains on the body {part, pos, normal, size, variant}
 
 
 static func create(p_look: Dictionary, p_mode: Mode, p_pose: String) -> Person:
@@ -144,7 +149,10 @@ func _process(delta: float) -> void:
 		if health <= 0.0:
 			_die(Vector3.ZERO, global_position + Vector3(0, 1.0, 0))
 			return
-	if mode == Mode.WALK:
+	if talking and mode != Mode.SIT and _player != null and is_instance_valid(_player):
+		var to := _player.global_position - global_position
+		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), delta * 4.0)
+	if mode == Mode.WALK and not talking:
 		_walk(delta)
 	_apply_pose(delta)
 	_track_player(delta)
@@ -263,6 +271,37 @@ func _track_player(delta: float) -> void:
 	head.rotation.x = lerpf(head.rotation.x, 0.12 if pose == "sit" else 0.0, delta * 3.0)
 
 
+# --- talking ------------------------------------------------------------------------------------
+
+func interact_prompt() -> String:
+	if dead or npc_id == "":
+		return ""
+	return "[E] TALK TO " + npc_name if npc_name != "" else "[E] TALK"
+
+
+func interact(player: Node) -> void:
+	if dead or npc_id == "":
+		return
+	var ui := get_tree().get_first_node_in_group("dialogue") as DialogueUI
+	if ui != null:
+		ui.start(npc_id, npc_name if npc_name != "" else "COLLEAGUE", self, player as Player)
+
+
+## A floating name tag (billboard) above the head, e.g. so you can tell who the security guard is.
+func add_tag(text: String, color: Color) -> void:
+	_tag = Label3D.new()
+	_tag.text = text
+	_tag.font = Ui.font()
+	_tag.font_size = 40
+	_tag.pixel_size = 0.0042
+	_tag.modulate = color
+	_tag.outline_size = 10
+	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tag.shaded = false
+	_tag.position = Vector3(0, 2.18 * look.height, 0)
+	add_child(_tag)
+
+
 # --- damage -------------------------------------------------------------------------------------
 
 ## part = which body part was hit. A headshot kills at once; dismember = a shotgun blast tears the part off.
@@ -272,6 +311,7 @@ func hit(part: String, amount: float, pos: Vector3, normal: Vector3, dir := Vect
 	var zone: String = ZONES[part]
 	var level := get_tree().current_scene
 	Fx.blood(level, pos, normal)
+	Fx.splatter(level, pos, dir if dir.length() > 0.01 else -normal, 16 if dismember else 5, 4.0 if dismember else 3.0, 38.0, 0.34 if dismember else 0.22)
 	_flinch = 1.0
 	if _grunt_cd <= 0.0:
 		_grunt_cd = 0.45
@@ -280,9 +320,21 @@ func hit(part: String, amount: float, pos: Vector3, normal: Vector3, dir := Vect
 		Sfx.play_3d(level, Sfx.splat(), pos, 0.0, randf_range(0.8, 1.2))
 		_dismember(part, pos, dir)
 		return
+	_add_wound(part, pos, normal, randf_range(0.07, 0.12) * (1.0 + amount * 0.04))
 	health -= amount * DMG_SCALE * ZONE_MULT[zone]
 	if zone == "head" or health <= 0.0:
 		_die(-normal * 3.0, pos)
+
+
+## A permanent blood stain on the body part that was hit (it follows the animation, and stays on the corpse).
+func _add_wound(part: String, pos: Vector3, normal: Vector3, size: float) -> void:
+	var piv = _pivots.get(part)
+	if piv == null or not is_instance_valid(piv) or _wounds.size() > 40 or normal.length() < 0.01:
+		return
+	var node := piv as Node3D
+	var w := {"part": part, "pos": node.to_local(pos), "normal": (node.global_transform.basis.inverse() * normal).normalized(), "size": size, "variant": randi() % 4}
+	_wounds.append(w)
+	Fx.wound(node, w.pos, w.normal, size, w.variant)
 
 
 func _voice() -> float:
@@ -300,7 +352,9 @@ func _dismember(part: String, pos: Vector3, dir: Vector3) -> void:
 		"leg":  # a leg gone: down they go
 			var parent_key: String = PARENTS[part]
 			_add_stump(parent_key, part)
-			_die(push, pos, [part])
+			var bodies := _die(push, pos, [part])
+			if bodies.has(part):
+				Fx.fountain(bodies[part], Vector3.ZERO, Vector3.UP, 3.0, 26)
 		_:  # torso / hips: cut in half at the waist
 			_add_stump_at("hips", (_pivots.torso as Node3D).position, Vector3.UP)
 			_add_stump_at("torso", Vector3.ZERO, Vector3.DOWN)
@@ -312,9 +366,11 @@ func _decapitate(pos: Vector3, push: Vector3) -> void:
 	var level := get_tree().current_scene
 	var head: Node3D = _pivots.head
 	Fx.red_mist(level, head.global_position + Vector3(0, 0.1 * look.height, 0), 1.0)
+	Fx.splatter(level, head.global_position, Vector3.UP, 18, 4.0, 80.0, 0.38)  # sprays the ceiling and walls
 	_add_stump("torso", "head", 8.0)
 	var bodies := _die(push, pos, ["head"])
 	if bodies.has("head"):
+		Fx.fountain(bodies.head, Vector3.ZERO, Vector3.DOWN, 2.5, 26)  # the head bleeds from the neck too
 		(bodies.head as RigidBody3D).linear_velocity = push * 1.4 + Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1))
 		(bodies.head as RigidBody3D).angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
 
@@ -335,6 +391,7 @@ func _sever_arm(key: String, push: Vector3) -> void:
 	(_pivots[key] as Node3D).queue_free()
 	(bodies[key] as RigidBody3D).linear_velocity = push
 	(bodies[key] as RigidBody3D).angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+	Fx.fountain(bodies[key], Vector3.ZERO, Vector3.UP, 3.0, 26)  # the severed arm bleeds as it tumbles
 	Person._freeze_later(get_tree(), bodies.values())
 	_bleed += 6.0
 	health -= 8.0
@@ -349,6 +406,7 @@ func gib(origin: Vector3) -> void:
 	var level := get_tree().current_scene
 	var centre := global_position + Vector3(0, 1.0 * look.height, 0)
 	Fx.red_mist(level, centre, 1.6)
+	Fx.splatter(level, centre, Vector3.ZERO, 48, 6.5, 180.0, 0.5)  # the whole neighbourhood gets sprayed
 	Sfx.play_3d(level, Sfx.splat(), centre, 3.0, 0.7)
 	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 0.9, Color(0.42, 0.03, 0.03, 0.85))
 	killed.emit(self)
@@ -359,6 +417,7 @@ func gib(origin: Vector3) -> void:
 		away.y = 0.0
 		b.linear_velocity = away.normalized() * randf_range(4.0, 9.0) + Vector3(0, randf_range(2.5, 6.0), 0)
 		b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+		Fx.fountain(b, (_model.boxes[k] as Dictionary).center, Vector3.UP, 4.5, 20)  # every torn-off piece spurts blood as it flies
 
 
 static func _subtree(key: String) -> Array:
@@ -385,6 +444,7 @@ func _add_stump_at(parent_key: String, local_pos: Vector3, dir: Vector3, seconds
 func _die(push: Vector3, pos: Vector3, cuts: Array = []) -> Dictionary:
 	var level := get_tree().current_scene
 	Fx.puddle(level, Vector3(global_position.x, 0, global_position.z), 0.55, Color(0.42, 0.03, 0.03, 0.85))
+	Fx.splatter(level, global_position + Vector3(0, 0.6, 0), Vector3.ZERO, 10, 2.2, 180.0, 0.3)
 	Sfx.play_3d(level, Sfx.grunt(), pos, 0.0, _voice() * 0.8)
 	killed.emit(self)
 	return _ragdoll(push, cuts)
@@ -419,6 +479,9 @@ func _make_body(key: String, level: Node) -> RigidBody3D:
 	level.add_child(rb)
 	rb.global_transform = piv.global_transform
 	rb.add_to_group("ragdoll")
+	for w in _wounds:
+		if w.part == key:
+			Fx.wound(rb, w.pos, w.normal, w.size, w.variant)
 	return rb
 
 
@@ -435,6 +498,9 @@ func _pin(level: Node, a: Node, b: Node, pos: Vector3) -> void:
 ## `cuts` = parts whose joint is not made (torn off). Returns the bodies by part name.
 func _ragdoll(push: Vector3, cuts: Array = []) -> Dictionary:
 	dead = true
+	talking = false
+	if _tag != null and is_instance_valid(_tag):
+		_tag.queue_free()
 	var level := get_tree().current_scene
 	var bodies := {}
 	for key in PersonModel.PARTS:

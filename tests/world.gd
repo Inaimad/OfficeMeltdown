@@ -70,7 +70,7 @@ func _run() -> void:
 	_ground = _level.ground
 	var weapons: Weapons = _player.get_node("Head/Camera3D/Weapons")
 	weapons.infinite_ammo = true
-	weapons.force_aim = true
+	weapons.force_aim = false  # aiming slows you to a walk; the walking checks below need the normal pace
 	var pistol: Pistol = weapons.get_node("Pistol")
 
 	# --- the building exists and you start in the lobby
@@ -121,6 +121,7 @@ func _run() -> void:
 	_check(not canteen_door.is_open, "E closes it")
 
 	# --- a wooden door can be shot to splinters
+	weapons.force_aim = true  # from here on only shooting
 	var janitor: Door = _ground.doors[2]
 	_stand(_g(Vector3(-12.5, 0, 6.2)), _g(Vector3(-12.0, 1.0, 7.5)))
 	await _frames(3)
@@ -150,6 +151,8 @@ func _run() -> void:
 
 	# --- toilets: flush, tap, mirror
 	var toilet := _kinds(Destructible.Kind.TOILET)[0] as Destructible
+	for tt in _kinds(Destructible.Kind.TOILET):  # the bowl must face the stall door (north), the tank the south wall
+		_check((tt as Destructible).global_transform.basis.z.z < -0.9, "toilet at x=%.1f faces the stall door" % (tt as Destructible).global_position.x)
 	_stand(toilet.global_position + Vector3(0, 0, -1.6), toilet.global_position)
 	_ground.doors[6].interact(_player)  # open the first stall door (swings into the stall)
 	await _wait(0.7)
@@ -159,6 +162,8 @@ func _run() -> void:
 	_check(_player._prompt == "[E] FLUSH", "toilet prompt: %s" % _player._prompt)
 	_player.interact()
 	_check(toilet.flushes == 1, "E flushes the toilet")
+	await _wait(0.5)
+	await _shot("53b_toilet")
 	var sink := _kinds(Destructible.Kind.SINK)[0] as Destructible
 	_stand(sink.global_position + sink.global_transform.basis.z * 0.9, sink.global_position + Vector3(0, 0.95, 0))
 	await _frames(3)
@@ -227,6 +232,10 @@ func _run() -> void:
 	await _frames(3)
 	_look()
 	_check(_player._prompt == "[E] CALL ELEVATOR", "lift call button: %s" % _player._prompt)
+	_player.interact()
+	await _wait(0.6)
+	_check(not lift.is_open, "without the access card the lift refuses (ACCESS DENIED)")
+	Quest.give_card()
 	_player.interact()
 	await _wait(1.3)
 	_check(lift.is_open, "the lift doors open")

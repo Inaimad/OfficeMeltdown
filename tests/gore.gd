@@ -1,0 +1,135 @@
+extends Node
+## Blood: stains on walls and props, wounds on the people who were shot, bleeding pieces after a grenade.
+##   SHOT_DIR=/some/dir godot --path . res://tests/gore.tscn
+
+var _failures := 0
+var _out := ""
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _check(cond: bool, msg: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + msg)
+	if not cond:
+		_failures += 1
+
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_out, name])
+
+
+func _splats() -> int:
+	return get_tree().get_nodes_in_group("blood_splat").size()
+
+
+func _person(pos: Vector3, yaw := 0.0) -> Person:
+	var p := Person.create(Look.random(_rng, "business"), Person.Mode.STAND, "stand")
+	p.position = pos
+	p.rotation.y = yaw
+	add_child(p)
+	return p
+
+
+func _splats_on(pred: Callable) -> int:
+	var n := 0
+	for s in get_tree().get_nodes_in_group("blood_splat"):
+		if pred.call(s.get_parent()):
+			n += 1
+	return n
+
+
+func _view(pos: Vector3, look: Vector3) -> Camera3D:
+	var cam := get_viewport().get_camera_3d()
+	cam.global_position = pos
+	cam.look_at(look)
+	return cam
+
+
+func _run() -> void:
+	_rng.seed = 5
+	seed(7)  # the stains use the global random generator
+	_out = OS.get_environment("SHOT_DIR") if OS.has_environment("SHOT_DIR") else "user://"
+	var level: Node3D = load("res://scenes/levels/level_01.tscn").instantiate()
+	level.spawn_people = false
+	add_child(level)
+	await _wait(0.5)
+	var player: Player = level.get_node("Player")
+	player.global_position = Vector3(138, 0.05, 10.2)  # parked in the lobby; the camera is moved by hand
+	var cam := player.get_node("Head/Camera3D") as Camera3D
+	cam.fov = 70.0
+	# the north wall of the open space is at z = -14; a bin stands right beside the victim
+	var wall_z := -13.8
+	var victim := _person(Vector3(0, 0, -12.6), PI)
+	var bin := Destructible.create(Destructible.Kind.BIN)
+	bin.position = Vector3(0.9, 0, -12.9)
+	add_child(bin)
+	await _wait(0.3)
+
+	# --- a pistol hit leaves a wound on the body
+	var n0 := _splats()
+	var torso: Node3D = victim._pivots.torso
+	victim.hit("torso", 1.0, torso.global_position + Vector3(0, 0, 0.2), Vector3(0, 0, 1), Vector3(0, 0, -1), false)
+	_check(victim._wounds.size() == 1 and not victim.dead, "a pistol hit leaves a wound on the body part (%d)" % victim._wounds.size())
+	_check(_splats() > n0, "and sprays a little blood behind the victim (%d new stains)" % (_splats() - n0))
+
+	# --- a shotgun blast sprays the wall and the things beside
+	var n1 := _splats()
+	var hit_pos: Vector3 = (victim._pivots.fore_l as Node3D).global_position + Vector3(0, 0, 0.1)
+	victim.hit("fore_l", 3.0, hit_pos, Vector3(0, 0, 1), Vector3(0, 0, -1), true)
+	await _wait(0.3)
+	_check(_splats() - n1 >= 6, "tearing off an arm throws blood around (%d new stains)" % (_splats() - n1))
+	_check(_splats_on(func(p): return p is StaticBody3D and not (p is PersonHitbox)) >= 1, "some of it lands on the wall")
+	var n2 := _splats()
+	await _wait(2.0)
+	_check(_splats() > n2, "the stump keeps spurting: blood keeps landing on the wall and floor (+%d)" % (_splats() - n2))
+	_view(Vector3(0.5, 1.5, -8.8), Vector3(0.3, 1.0, -13.5))
+	await _wait(0.2)
+	await _shot("70_wall_splatter")
+
+	# --- wounds stay on the corpse
+	var v3 := _person(Vector3(4, 0, -12.5), PI)
+	v3.hit("torso", 1.0, (v3._pivots.torso as Node3D).global_position + Vector3(0, 0, 0.2), Vector3(0, 0, 1), Vector3(0, 0, -1), false)
+	v3.hit("head", 1.0, (v3._pivots.head as Node3D).global_position + Vector3(0, 0, 0.1), Vector3(0, 0, 1), Vector3(0, 0, -1), false)
+	var died: bool = v3.dead
+	await _wait(0.3)
+	var stains := 0
+	for b in get_tree().get_nodes_in_group("ragdoll"):
+		for c in b.get_children():
+			if c is MeshInstance3D and c.mesh is QuadMesh:
+				stains += 1
+	_check(died and stains >= 2, "the wounds are still on the body after it falls (%d stains on the ragdoll)" % stains)
+
+	# --- a grenade: every torn-off piece keeps bleeding, and the surroundings are sprayed
+	var v2 := _person(Vector3(-4, 0, -12.5), PI)
+	var bin2 := Destructible.create(Destructible.Kind.COPIER)  # something big beside the victim
+	bin2.position = Vector3(-3.1, 0, -12.5)
+	add_child(bin2)
+	await _wait(0.3)
+	var g0 := _splats()
+	v2.gib(Vector3(-4, 0.3, -11.0))
+	await _wait(0.5)
+	var jets := 0
+	for b in get_tree().get_nodes_in_group("ragdoll"):
+		for c in b.get_children():
+			if c is CPUParticles3D and (c as CPUParticles3D).emitting:
+				jets += 1
+	_check(jets >= 8, "every piece torn off by the explosion bleeds (%d jets)" % jets)
+	var g1 := _splats()
+	_check(g1 - g0 >= 20, "the blast sprays blood over the surroundings (%d stains)" % (g1 - g0))
+	_check(_splats_on(func(p): return p is Destructible) >= 1, "including the furniture next to it")
+	await _wait(2.5)
+	_check(_splats() > g1 + 5, "and the flying pieces keep leaving stains where they land (+%d)" % (_splats() - g1))
+	_view(Vector3(-4, 1.6, -9.0), Vector3(-4, 0.8, -13))
+	await _wait(0.2)
+	await _shot("71_grenade_gore")
+
+	print("RESULT: ", "ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
+	get_tree().quit(_failures)

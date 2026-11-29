@@ -144,7 +144,9 @@ func _lobby() -> void:
 	var m := _item(Destructible.Kind.MONITOR, Vector3(2.6, 0.96, 8.55), PI)
 	m.variant = 3
 	_item(Destructible.Kind.PHONE, Vector3(3.6, 0.96, 8.5), PI)
-	_lv._person(self, "business", Person.Mode.STAND, "talk", Vector3(3.2, 0, 7.7), 0.0, _lv._rng)  # the receptionist
+	var rec: Person = _lv._person(self, "business", Person.Mode.STAND, "talk", Vector3(3.2, 0, 7.7), 0.0, _lv._rng)
+	rec.npc_id = "reception"
+	rec.npc_name = "RECEPTIONIST"
 	# waiting area
 	_item(Destructible.Kind.SOFA, Vector3(14.9, 0, 3.0), -PI / 2)
 	_item(Destructible.Kind.SOFA, Vector3(14.9, 0, 9.0), -PI / 2)
@@ -167,7 +169,10 @@ func _lobby() -> void:
 		g.position = Vector3(x, 1.7, 11.95)
 		add_child(g)
 	# people
-	_lv._person(self, "business", Person.Mode.STAND, "stand", Vector3(11.5, 0, 10.4), PI * 0.8, _lv._rng)  # security
+	var guard: Person = _lv._person(self, "guard", Person.Mode.STAND, "stand", Vector3(11.5, 0, 10.4), PI * 0.8, _lv._rng)  # security
+	guard.add_tag("SECURITY", Color(1.0, 0.9, 0.35))
+	Quest.guard = guard
+	guard.killed.connect(Quest.guard_killed)
 	_lv._person(self, "business", Person.Mode.STAND, "talk", Vector3(9.8, 0, 3.0), PI / 2 + 0.2, _lv._rng)
 	_lv._person(self, "programmer", Person.Mode.STAND, "talk", Vector3(10.8, 0, 3.2), -PI / 2 - 0.1, _lv._rng)
 
@@ -239,7 +244,7 @@ func _toilets() -> void:
 	for i in 4:
 		_item(Destructible.Kind.STALL, Vector3(-9.6 + i, 0, 12.0), PI / 2)
 	for i in 3:
-		_item(Destructible.Kind.TOILET, Vector3(-9.1 + i, 0, 12.55))
+		_item(Destructible.Kind.TOILET, Vector3(-9.1 + i, 0, 12.55), PI)  # tank against the south wall, bowl faces the stall door
 		var stall_door := Door.create(0.9, 1.75, false, true, Color(0.78, 0.82, 0.84))
 		stall_door.position = Vector3(-9.55 + i, 0, 11.45)
 		add_child(stall_door)

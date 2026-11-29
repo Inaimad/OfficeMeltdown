@@ -8,6 +8,7 @@ extends CharacterBody3D
 @export var ground_accel := 70.0
 @export var air_accel := 12.0
 @export var mouse_sensitivity := 0.0022
+@export var aim_speed_factor := 0.42  # while aiming down the sights you only walk (7.0 -> about 3 m/s)
 
 signal prompt_changed(text: String)
 
@@ -15,6 +16,7 @@ const REACH := 2.4  # how far you can use things
 const STRIDE := 2.1  # metres per footstep
 const LAND_SPEED := 4.5  # fall speed above which landing makes a thud
 
+var locked := false  # a conversation or the spreadsheet is open: no walking, looking or shooting
 var step_count := 0  # for tests / stats
 var jump_count := 0
 
@@ -48,11 +50,11 @@ func _process(delta: float) -> void:
 ## Looks at what is within reach; shows "[E] ..." when it can be used.
 func _update_interaction() -> void:
 	var cam := head.get_node("Camera3D") as Camera3D
-	var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_transform.basis.z * REACH, 1)
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_transform.basis.z * REACH, 1 | 4)  # layer 3 = use-only volumes
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var text := ""
 	_target = null
-	if not hit.is_empty() and (hit.collider as Object).has_method("interact_prompt"):
+	if not locked and not hit.is_empty() and (hit.collider as Object).has_method("interact_prompt"):
 		text = (hit.collider as Object).interact_prompt()
 		if text != "":
 			_target = hit.collider
@@ -68,6 +70,8 @@ func interact() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if locked:
+		return
 	if event.is_action_pressed("interact"):
 		interact()
 		return
@@ -81,15 +85,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (global_transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
+	var speed := move_speed * lerpf(1.0, aim_speed_factor, _weapons.aim_amount if _weapons != null else 0.0)
 	var accel := ground_accel if is_on_floor() else air_accel
 
-	velocity.x = move_toward(velocity.x, dir.x * move_speed, accel * delta)
-	velocity.z = move_toward(velocity.z, dir.z * move_speed, accel * delta)
+	velocity.x = move_toward(velocity.x, dir.x * speed, accel * delta)
+	velocity.z = move_toward(velocity.z, dir.z * speed, accel * delta)
 
 	if is_on_floor():
-		if Input.is_action_pressed("jump"):
+		if Input.is_action_pressed("jump") and not locked:
 			velocity.y = jump_velocity
 			jump_count += 1
 			Sfx.play_2d(self, Sfx.jump(), -3.0)

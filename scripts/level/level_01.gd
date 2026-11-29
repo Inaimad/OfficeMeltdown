@@ -13,6 +13,7 @@ const POD_X := [-14.0, -6.0, 2.0, 10.0]
 const POD_Z := [-9.0, -2.0, 5.0]
 const PILLAR_X := [-10.0, -2.0, 6.0]
 const PILLAR_Z := [-5.5, 1.5]
+const MY_POD := Vector2(10.0, -9.0)  # the pod with your desk: east wing, back row
 
 @export var spawn_people := true  # tests turn this off to keep the line of fire clear
 
@@ -33,6 +34,7 @@ var _broken := 0
 func _ready() -> void:
 	_rng.seed = 1993
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Quest.reset()
 
 	_office = Node3D.new()
 	_office.name = "Office"
@@ -60,6 +62,15 @@ func _ready() -> void:
 	$Player.prompt_changed.connect(_hud.set_prompt)
 	_weapons.weapon_changed.connect(_hud.set_weapon)
 	_hud.set_weapon(_weapons.current().display_name)
+	for ui in [DialogueUI.new(), SpreadsheetUI.new(), Finale.new()]:  # conversation box, the spreadsheet "work" game, the finale
+		add_child(ui)
+	Quest.changed.connect(_on_quest_changed)
+	Quest.toast.connect(_hud.toast)
+	_on_quest_changed()
+
+
+func _on_quest_changed() -> void:
+	_hud.set_objective(Quest.objective())
 
 
 func _process(_delta: float) -> void:
@@ -238,6 +249,7 @@ func _build_pods() -> void:
 	for px in POD_X:
 		for pz in POD_Z:
 			var c := Vector3(px, 0.0, pz)
+			var mine_pod: bool = px == MY_POD.x and pz == MY_POD.y
 			# the low screen between the two rows: four sections + two side dividers, all breakable
 			for i in 4:
 				_place(_office, Destructible.create(Destructible.Kind.PARTITION), c + Vector3(-1.275 + i * 0.85, 0.74, 0))
@@ -245,11 +257,11 @@ func _build_pods() -> void:
 				_place(_office, Destructible.create(Destructible.Kind.DIVIDER), c + Vector3(0, 0.74, side * 0.45))
 			for side in [1, -1]:
 				for ix in [-1, 1]:
-					_workstation(c + Vector3(ix * 0.85, 0.0, side * 0.45), 0.0 if side > 0 else PI)
+					_workstation(c + Vector3(ix * 0.85, 0.0, side * 0.45), 0.0 if side > 0 else PI, null, mine_pod and ix == 1 and side == -1)
 
 
 ## One desk with monitor, PC, phone and chair. The person sits on local +Z.
-func _workstation(pos: Vector3, rot_y: float, parent: Node3D = null) -> void:
+func _workstation(pos: Vector3, rot_y: float, parent: Node3D = null, mine := false) -> void:
 	var ws := Node3D.new()
 	ws.position = pos
 	ws.rotation.y = rot_y
@@ -271,7 +283,31 @@ func _workstation(pos: Vector3, rot_y: float, parent: Node3D = null) -> void:
 	var chair := Destructible.create(Destructible.Kind.CHAIR)
 	var yaw := _rng.randf_range(-0.5, 0.5)
 	_place(ws, chair, Vector3(0, 0, 0.95), yaw)
-	_seats.append({"parent": ws, "chair": chair, "pos": Vector3(0, 0, 0.95), "yaw": yaw, "pose": "sit", "pod": ws.position})
+	if mine:  # YOUR desk: a cactus, a pink sticky note on the monitor, nobody sits here; look at it and press E to work
+		_mark_my_desk(ws, desk)
+	else:
+		_seats.append({"parent": ws, "chair": chair, "pos": Vector3(0, 0, 0.95), "yaw": yaw, "pose": "sit", "pod": ws.position})
+
+
+func _mark_my_desk(ws: Node3D, desk: Desk) -> void:
+	Quest.desk = ws
+	_item(ws, desk, Destructible.Kind.CACTUS, Vector3(-0.52, 0.74, 0.16))
+	var note := Destructible.create(Destructible.Kind.NOTE)
+	_place(ws, note, Vector3(0.31, 1.27, -0.181))
+	desk.items.append(note)
+	var l := Label3D.new()
+	l.text = "HELLO\nNEW HIRE!\n:)"
+	l.font = Ui.font()
+	l.font_size = 22
+	l.pixel_size = 0.00075
+	l.modulate = Color(0.45, 0.05, 0.25)
+	l.shaded = false
+	l.position = Vector3(0, 0, 0.004)
+	note.add_child(l)
+	var spot := Interactable.create(Vector3(0.9, 0.6, 0.74), "", func(p): Quest.start_work(p), null, 4)
+	spot.prompt_fn = func(): return "[E] START WORKING" if Quest.can_work() else ""
+	spot.position = Vector3(0.0, 1.05, 0.18)
+	ws.add_child(spot)
 
 
 ## Creates something that stands on a desk; it falls when the desk topples.
@@ -384,7 +420,22 @@ func _person(parent: Node3D, kind: String, mode: Person.Mode, pose: String, pos:
 	parent.add_child(p)
 	_people.append(p)
 	p.killed.connect(_on_killed)
+	match kind:  # everybody has something to say (E)
+		"guard":
+			p.npc_id = "guard"
+			p.npc_name = "SECURITY GUARD"
+		"programmer":
+			p.npc_id = "programmer"
+			p.npc_name = _name_for(p)
+		_:
+			p.npc_id = "worker"
+			p.npc_name = _name_for(p)
 	return p
+
+
+func _name_for(p: Person) -> String:
+	var names: Array = ["ANNA", "KASIA", "MAGDA", "EWA", "OLA", "BASIA", "ZOSIA", "KAROLINA"] if p.look.female else ["MAREK", "TOMEK", "PIOTR", "ADAM", "KUBA", "WOJTEK", "MICHAL", "BARTEK"]
+	return names[absi(hash(Vector3i(p.position * 10.0))) % names.size()]
 
 
 func _build_people() -> void:

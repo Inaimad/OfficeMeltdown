@@ -299,6 +299,45 @@ static func puff() -> StandardMaterial3D:
 	return _cache["puff"]
 
 
+## Irregular dark-red stain (lit, alpha-blended) in four pre-generated shapes: blotch with a few satellite droplets.
+static func blood(variant: int) -> StandardMaterial3D:
+	var v := absi(variant) % 4
+	var key := "blood_%d" % v
+	if not _cache.has(key):
+		const S := 64
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7100 + v
+		var ph1 := rng.randf() * TAU
+		var ph2 := rng.randf() * TAU
+		var ph3 := rng.randf() * TAU
+		var drops: Array = []
+		for i in 8:
+			var ang := rng.randf() * TAU
+			var dist := rng.randf_range(0.55, 0.9)
+			drops.append({"p": Vector2(cos(ang), sin(ang)) * dist, "r": rng.randf_range(0.035, 0.09)})
+		var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+		for y in S:
+			for x in S:
+				var u := Vector2((x + 0.5) / S * 2.0 - 1.0, (y + 0.5) / S * 2.0 - 1.0)
+				var d := u.length()
+				var th := atan2(u.y, u.x)
+				var edge := 0.40 + 0.12 * sin(3.0 * th + ph1) + 0.08 * sin(5.0 * th + ph2) + 0.04 * sin(9.0 * th + ph3)
+				var a := 1.0 - smoothstep(edge - 0.05, edge + 0.02, d)
+				for dr in drops:
+					a = maxf(a, 1.0 - smoothstep(dr.r - 0.02, dr.r + 0.01, u.distance_to(dr.p)))
+				var wet := clampf(1.0 - d / maxf(edge, 0.1), 0.0, 1.0)
+				var c := Color(0.52, 0.03, 0.03).lerp(Color(0.27, 0.01, 0.01), wet)
+				img.set_pixel(x, y, Color(c.r, c.g, c.b, a * 0.93))
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.roughness = 0.3
+		m.albedo_texture = ImageTexture.create_from_image(img)
+		_cache[key] = m
+	return _cache[key]
+
+
+
 ## Spider-web crack decal for glass. variant picks one of a few pre-generated patterns.
 static func crack(variant: int) -> StandardMaterial3D:
 	var key := "crack_%d" % (variant % 3)

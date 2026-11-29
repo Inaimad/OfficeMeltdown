@@ -17,3 +17,13 @@ func take_damage(amount: int, hit_pos: Vector3, hit_normal: Vector3) -> void:
 func take_weapon_hit(weapon: Weapon, hit_pos: Vector3, hit_normal: Vector3, dir: Vector3) -> void:
 	if person != null and is_instance_valid(person):
 		person.hit(part, float(weapon.damage), hit_pos, hit_normal, dir, weapon.dismembers)
+
+
+## Talking: looking at someone who has something to say shows "[E] TALK TO ...".
+func interact_prompt() -> String:
+	return person.interact_prompt() if person != null and is_instance_valid(person) else ""
+
+
+func interact(player: Node) -> void:
+	if person != null and is_instance_valid(person):
+		person.interact(player)
